@@ -1,0 +1,63 @@
+// Design tokens do SlynGym — fonte única de cores, tipografia, espaçamentos, raios e elevações.
+// Os valores se adaptam à plataforma: Android (Material Design 3), iOS (Human Interface Guidelines)
+// e Web. Detalhes e regras de uso em DESIGN.md.
+import { Appearance, Platform } from 'react-native';
+import { clara, escura } from './paletas';
+
+// Tema claro/escuro: segue o esquema do sistema (Appearance, o mesmo de useColorScheme) no momento
+// em que o app abre. As folhas de estilo são criadas uma vez, então mudar o esquema do sistema
+// com o app aberto vale a partir da próxima abertura.
+export const esquema = Appearance.getColorScheme() === 'light' ? 'light' : 'dark';
+export const colors = esquema === 'light' ? clara : escura;
+
+export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
+
+// `botao` é o raio dos botões: pílula no Material 3, retângulo arredondado no iOS e na web
+export const radius = Platform.select({
+  android: { sm: 8, md: 12, lg: 16, xl: 28, pill: 999, botao: 999 },
+  ios: { sm: 8, md: 10, lg: 14, xl: 20, pill: 999, botao: 12 },
+  default: { sm: 6, md: 10, lg: 14, xl: 16, pill: 999, botao: 10 },
+});
+
+// Área mínima de toque: 44pt no iOS (HIG) e 48dp no Android/web (Material)
+export const touch = Platform.OS === 'ios' ? { min: 44, large: 50 } : { min: 48, large: 56 };
+
+// Largura (px) a partir da qual a web ganha barra lateral, e a partir da qual as listas viram 2 colunas
+export const breakpoints = { largo: 900, muitoLargo: 1200 };
+
+// Altura da barra de abas (sem a área segura de baixo)
+export const alturaAbas = Platform.select({ ios: 49, android: 72, default: 64 });
+
+export const fonts = {
+  regular: Platform.select({ ios: 'System', android: 'Roboto', default: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' }),
+};
+
+// Elevação: `elevation` no Android, sombra no iOS, box-shadow na web
+export const elevacao = (n) => Platform.select({
+  android: { elevation: n * 2 },
+  ios: { shadowColor: '#000', shadowOpacity: 0.1 + n * 0.04, shadowRadius: n * 3, shadowOffset: { width: 0, height: n } },
+  default: { boxShadow: `0 ${n}px ${n * 3}px rgba(0, 0, 0, ${0.14 + n * 0.04})` },
+});
+
+const nums = { fontVariant: ['tabular-nums'] };
+const f = fonts.regular;
+
+// Hierarquia tipográfica por plataforma: título grande no iOS (34pt), Roboto Medium no Android
+const ios = Platform.OS === 'ios';
+const android = Platform.OS === 'android';
+export const type = {
+  display: { fontFamily: f, fontSize: 40, fontWeight: android ? '500' : '800', letterSpacing: -1, color: colors.text, ...nums },
+  stat: { fontFamily: f, fontSize: 28, fontWeight: android ? '500' : '800', letterSpacing: -0.5, color: colors.text, ...nums },
+  h1: { fontFamily: f, fontSize: ios ? 34 : 28, fontWeight: ios ? '700' : android ? '500' : '800', letterSpacing: ios ? 0.37 : -0.5, color: colors.text },
+  h2: { fontFamily: f, fontSize: ios ? 22 : 20, fontWeight: android ? '500' : '700', color: colors.text },
+  title: { fontFamily: f, fontSize: ios ? 17 : 16, fontWeight: ios ? '600' : android ? '500' : '700', color: colors.text },
+  body: { fontFamily: f, fontSize: ios ? 16 : 15, fontWeight: '400', color: colors.text },
+  caption: { fontFamily: f, fontSize: 13, fontWeight: '500', color: colors.textSecondary },
+  label: { fontFamily: f, fontSize: ios ? 12 : 11, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: colors.textSecondary },
+};
+
+// Formata número em pt-BR (52.5 -> "52,5")
+export const formatarNumero = (n) => (n == null ? '—' : String(n).replace('.', ','));
+
+export const theme = { colors, spacing, radius, touch, type, elevacao, breakpoints, alturaAbas };
+export default theme;

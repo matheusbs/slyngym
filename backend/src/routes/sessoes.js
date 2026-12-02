@@ -1,0 +1,107 @@
+// Sessões de treino: cada vez que o aluno inicia e conclui um treino. É o histórico que permite
+// ao sistema recomendar "o treino do dia" (o próximo depois do último que foi concluído).
+// As regras de negócio ficam em ../servicos/sessoes.js; aqui só a tradução HTTP.
+import { Router } from 'express';
+import { db, transacao } from '../db.js';
+import { ErroHttp } from '../erros.js';
+import { SERIES, SESSAO, TREINOS } from '../queries.js';
+import { recomendar, registrarSerie } from '../servicos/sessoes.js';
+import { exigirExistente } from '../validacao.js';
+
+const router = Router();
+
+const buscarSessao = (id) => db.prepare(`${SESSAO} WHERE s.id = ?`).get(id);
+
+// GET /api/sessoes/treinar -> tudo que a tela "Treinar" precisa numa chamada só
+router.get('/treinar', (req, res) => {
+  const treinos = db.prepare(TREINOS).all();
+  const ultimo = db.prepare(`${SESSAO} WHERE s.finalizado_em IS NOT NULL ORDER BY s.finalizado_em DESC, s.id DESC LIMIT 1`).get() ?? null;
+  const emAndamento = db.prepare(`${SESSAO} WHERE s.finalizado_em IS NULL ORDER BY s.id DESC LIMIT 1`).get() ?? null;
+  const historico = db.prepare(`${SESSAO} WHERE s.finalizado_em IS NOT NULL ORDER BY s.finalizado_em DESC, s.id DESC LIMIT 5`).all();
+  const rec = recomendar(treinos, ultimo);
+  res.json({
+    recomendado: rec?.treino ?? null,
+    motivo: rec?.motivo ?? null,
+    ultimo,
+    emAndamento,
+    historico,
+    treinos,
+  });
+});
+
+// GET /api/sessoes/historico?limite=10 -> treinos concluídos (mais recente primeiro), com a duração
+// em segundos e o total de séries executadas. Vem antes de '/:id' para não ser confundido com um id.
+router.get('/historico', (req, res) => {
+  const limite = Math.min(Math.max(parseInt(req.query.limite, 10) || 10, 1), 100);
+  res.json(db.prepare(`
+    SELECT s.id, s.treino_id, t.nome AS treino_nome, t.divisao, s.iniciado_em, s.finalizado_em,
+           CAST(ROUND((julianday(s.finalizado_em) - julianday(s.iniciado_em)) * 86400) AS INTEGER) AS duracao_seg,
+           (SELECT COUNT(*) FROM series_executadas se WHERE se.sessao_id = s.id) AS series_feitas
+    FROM sessoes_treino s
+    JOIN treinos t ON t.id = s.treino_id
+    WHERE s.finalizado_em IS NOT NULL
+    ORDER BY s.finalizado_em DESC, s.id DESC
+    LIMIT ?
+  `).all(limite));
+});
+
+// GET /api/sessoes/:id -> a sessão com as séries já executadas
+router.get('/:id', (req, res) => {
+  const sessao = buscarSessao(req.params.id);
+  if (!sessao) throw new ErroHttp(404, 'Sessão não encontrada');
+  res.json({ ...sessao, series: db.prepare(SERIES).all(req.params.id) });
+});
+
+// POST /api/sessoes/:id/series { treino_exercicio_id, carga_kg?, repeticoes?, numero? }
+router.post('/:id/series', (req, res) => {
+  registrarSerie(req.params.id, req.body);
+  res.status(201).json(db.prepare(SERIES).all(req.params.id));
+});
+
+// DELETE /api/sessoes/:id/series/:serieId -> desfaz uma série (só a última do exercício)
+router.delete('/:id/series/:serieId', (req, res) => {
+  const serie = db.prepare('SELECT * FROM series_executadas WHERE id = ? AND sessao_id = ?').get(req.params.serieId, req.params.id);
+  if (!serie) throw new ErroHttp(404, 'Série não encontrada');
+  const { n: ultima } = db
+    .prepare('SELECT MAX(numero) AS n FROM series_executadas WHERE sessao_id = ? AND treino_exercicio_id = ?')
+    .get(serie.sessao_id, serie.treino_exercicio_id);
+  if (serie.numero !== ultima) throw new ErroHttp(409, 'Só dá para desfazer a última série registrada');
+  db.prepare('DELETE FROM series_executadas WHERE id = ?').run(serie.id);
+  res.json(db.prepare(SERIES).all(req.params.id));
+});
+
+// POST /api/sessoes { treino_id } -> inicia um treino (só há um em andamento por vez)
+router.post('/', (req, res) => {
+  const { treino_id } = req.body;
+  if (!treino_id) throw new ErroHttp(400, 'treino_id é obrigatório');
+  exigirExistente('treinos', treino_id, 404, 'Treino não encontrado');
+
+  // já existe uma sessão aberta deste mesmo treino: retoma em vez de criar outra
+  const aberta = db.prepare('SELECT id FROM sessoes_treino WHERE finalizado_em IS NULL AND treino_id = ?').get(treino_id);
+  if (aberta) return res.json(buscarSessao(aberta.id));
+
+  // iniciar outro treino abandona o que estava em andamento (as duas operações valem juntas ou nenhuma)
+  const { lastInsertRowid } = transacao(() => {
+    db.prepare('DELETE FROM sessoes_treino WHERE finalizado_em IS NULL').run();
+    return db.prepare('INSERT INTO sessoes_treino (treino_id) VALUES (?)').run(treino_id);
+  });
+  res.status(201).json(buscarSessao(lastInsertRowid));
+});
+
+// POST /api/sessoes/:id/concluir -> marca o treino como executado
+router.post('/:id/concluir', (req, res) => {
+  const { changes } = db
+    .prepare("UPDATE sessoes_treino SET finalizado_em = datetime('now', 'localtime') WHERE id = ? AND finalizado_em IS NULL")
+    .run(req.params.id);
+  if (!changes) throw new ErroHttp(404, 'Treino em andamento não encontrado');
+  res.json(buscarSessao(req.params.id));
+});
+
+// DELETE /api/sessoes/:id -> cancela um treino em andamento (não entra no histórico)
+router.delete('/:id', (req, res) => {
+  const { changes } = db.prepare('DELETE FROM sessoes_treino WHERE id = ? AND finalizado_em IS NULL').run(req.params.id);
+  if (!changes) throw new ErroHttp(404, 'Treino em andamento não encontrado');
+  res.status(204).end();
+});
+
+export default router;

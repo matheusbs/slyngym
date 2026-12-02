@@ -1,0 +1,61 @@
+// Rotas de um exercício dentro de um treino: séries/repetições e anotações de carga
+import { Router } from 'express';
+import { db } from '../db.js';
+import { inteiro } from '../validacao.js';
+
+const router = Router();
+
+// Atualização parcial: só os campos enviados mudam (o app manda apenas o que o usuário ajustou)
+const CAMPOS = {
+  series:                 { rotulo: 'Séries', min: 1, max: 20 },
+  repeticoes:             { rotulo: 'Repetições', min: 1, max: 100 },
+  descanso_series_seg:    { rotulo: 'Descanso entre séries', min: 0, max: 600 },
+  descanso_exercicio_seg: { rotulo: 'Descanso entre exercícios', min: 0, max: 900 },
+};
+
+router.put('/:id', (req, res) => {
+  const enviados = Object.keys(CAMPOS).filter((c) => req.body[c] !== undefined);
+  if (enviados.length === 0) return res.status(400).json({ erro: 'Nada para atualizar' });
+  // Tudo é número inteiro (nada de faixas como "8-12" ou texto como "30s")
+  const valores = enviados.map((c) => inteiro(req.body[c], CAMPOS[c].rotulo, CAMPOS[c].min, CAMPOS[c].max));
+  const { changes } = db
+    .prepare(`UPDATE treino_exercicios SET ${enviados.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`)
+    .run(...valores, req.params.id);
+  if (!changes) return res.status(404).json({ erro: 'Item não encontrado' });
+  res.json(db.prepare('SELECT *, CAST(repeticoes AS INTEGER) AS repeticoes FROM treino_exercicios WHERE id = ?').get(req.params.id));
+});
+
+router.delete('/:id', (req, res) => {
+  const { changes } = db.prepare('DELETE FROM treino_exercicios WHERE id = ?').run(req.params.id);
+  if (!changes) return res.status(404).json({ erro: 'Item não encontrado' });
+  res.status(204).end();
+});
+
+// GET /api/treino-exercicios/:id/cargas -> histórico de cargas (mais recente primeiro)
+router.get('/:id/cargas', (req, res) => {
+  res.json(db.prepare(`
+    SELECT * FROM registros_carga
+    WHERE treino_exercicio_id = ?
+    ORDER BY data DESC, id DESC
+  `).all(req.params.id));
+});
+
+// POST /api/treino-exercicios/:id/cargas -> anota a carga de hoje (ou de uma data enviada)
+router.post('/:id/cargas', (req, res) => {
+  const carga = Number(req.body.carga_kg);
+  if (!Number.isFinite(carga) || carga < 0) return res.status(400).json({ erro: 'Carga inválida' });
+  const { lastInsertRowid } = db.prepare(`
+    INSERT INTO registros_carga (treino_exercicio_id, data, carga_kg, observacao)
+    VALUES (?, COALESCE(?, date('now', 'localtime')), ?, ?)
+  `).run(req.params.id, req.body.data ?? null, carga, req.body.observacao || null);
+  res.status(201).json(db.prepare('SELECT * FROM registros_carga WHERE id = ?').get(lastInsertRowid));
+});
+
+// DELETE /api/treino-exercicios/cargas/:cargaId -> apaga uma anotação
+router.delete('/cargas/:cargaId', (req, res) => {
+  const { changes } = db.prepare('DELETE FROM registros_carga WHERE id = ?').run(req.params.cargaId);
+  if (!changes) return res.status(404).json({ erro: 'Registro não encontrado' });
+  res.status(204).end();
+});
+
+export default router;

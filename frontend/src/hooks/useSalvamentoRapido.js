@@ -1,0 +1,68 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from '../api';
+
+const ESPERA_MS = 700;
+
+// Campos ajustáveis com −/+ : limites e, quando vão para treino_exercicios, o nome da coluna na API
+const CAMPOS = {
+  series:     { min: 1, max: 20,  coluna: 'series' },
+  repeticoes: { min: 1, max: 100, coluna: 'repeticoes' },
+  descSerie:  { min: 0, max: 600, coluna: 'descanso_series_seg' },
+  descExerc:  { min: 0, max: 900, coluna: 'descanso_exercicio_seg' },
+  carga:      { min: 0, max: Infinity },   // vai para registros_carga, não para treino_exercicios
+};
+
+// Ajuste rápido (−/+) de um exercício do treino. Os valores locais respondem na hora e o salvamento
+// é "debounced": só vai para a API quando o usuário para de tocar por um instante. Se a tela for
+// fechada antes disso, o que estiver pendente é gravado na saída (em vez de se perder).
+//   observacao()        -> texto que acompanha o registro de carga
+//   aoCargaRegistrada() -> chamado depois de gravar uma carga
+//   aoSalvar()          -> chamado depois de qualquer gravação (para recarregar o treino)
+//   aoErro(mensagem)    -> chamado com a mensagem de erro, ou null em caso de sucesso
+export function useSalvamentoRapido(item, { observacao, aoCargaRegistrada, aoSalvar, aoErro }) {
+  const [valores, setValores] = useState({
+    series: item.series,
+    repeticoes: Number(item.repeticoes),
+    carga: item.ultima_carga ?? 0,
+    descSerie: item.descanso_series_seg ?? 60,
+    descExerc: item.descanso_exercicio_seg ?? 90,
+  });
+  const pendente = useRef({});   // { meta: { coluna: valor }, carga }  (só o que foi mexido)
+  const timer = useRef(null);
+  const retornos = useRef({});
+  useEffect(() => { retornos.current = { observacao, aoCargaRegistrada, aoSalvar, aoErro }; });
+
+  const gravar = useCallback(async () => {
+    clearTimeout(timer.current);
+    const { meta, carga } = pendente.current;
+    if (!meta && carga == null) return;
+    pendente.current = {};
+    const r = retornos.current;
+    try {
+      if (meta) await api.atualizarItem(item.id, meta);
+      if (carga != null) {
+        await api.anotarCarga(item.id, { carga_kg: carga, observacao: r.observacao() });
+        r.aoCargaRegistrada(carga);
+      }
+      r.aoErro(null);
+      r.aoSalvar();
+    } catch (e) {
+      r.aoErro(e.message);
+    }
+  }, [item.id]);
+
+  // ao desmontar: grava o que ainda estava esperando o debounce
+  useEffect(() => () => { gravar(); }, [gravar]);
+
+  function ajustar(campo, delta) {
+    const { min, max, coluna } = CAMPOS[campo];
+    const novo = Math.min(max, Math.max(min, Math.round((Number(valores[campo]) + delta) * 100) / 100));
+    setValores((v) => ({ ...v, [campo]: novo }));
+    if (coluna) pendente.current.meta = { ...pendente.current.meta, [coluna]: novo };
+    else pendente.current.carga = novo;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(gravar, ESPERA_MS);
+  }
+
+  return { valores, ajustar };
+}

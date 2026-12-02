@@ -1,0 +1,199 @@
+# SlynGym — React Native (Expo, web) + Node.js
+
+App de exemplo para uma aula de desenvolvimento web e integração frontend ↔ backend:
+planeja e executa treinos de academia (perfil, tipos de treino, catálogo de exercícios,
+séries, repetições, cargas, descansos e histórico de treinos).
+
+## Como rodar
+
+Requer **Node.js 22.5+** (o banco usa o SQLite nativo do Node, sem instalar nada a mais).
+
+```
+cd backend
+npm install
+npm run dev          # API em http://localhost:3001
+```
+
+```
+cd frontend
+npm install
+npm run web          # app em http://localhost:8081
+```
+
+O banco `backend/academia.db` é criado na primeira execução com dados de exemplo
+(tipos Full Body/AB/ABC, 21 exercícios, Treino A e Treino B). Para recomeçar do zero, apague o arquivo.
+Bancos criados em versões anteriores são atualizados sozinhos ao iniciar o servidor (novas tabelas e colunas).
+
+## O que o app faz
+
+O app tem cinco abas, na barra inferior:
+
+| Aba | Para quê |
+|---|---|
+| **Treinar** | Recomenda o treino do dia, inicia, acompanha e conclui a sessão |
+| **Treinos** | Criar e planejar treinos: exercícios, séries, repetições e descansos |
+| **Exercícios** | Catálogo de exercícios, com busca e filtro por grupo muscular |
+| **Tipos** | Tipos de treino (Full Body, AB, ABC...) e suas divisões; criar, editar e excluir |
+| **Perfil** | Nome, objetivo, peso, altura e idade (toque na informação para editar), IMC e histórico de treinos |
+
+### Planejar × treinar
+
+- Na aba **Treinos** o treino só é *planejado*: ajuste de séries, repetições e dos dois descansos
+  (entre séries e entre exercícios), adicionar e remover exercícios, excluir o treino. Aqui nada é executado.
+- Na aba **Treinar** o treino é *executado*: cronômetro do treino, carga de cada exercício, marcação das séries
+  feitas e cronômetro de descanso.
+
+### Treino do dia (aba Treinar)
+
+- **Recomendação:** o servidor recomenda o treino que vem depois do último concluído, dentro do mesmo tipo
+  (no AB: A → B → A → ...). Sem histórico, começa pelo primeiro treino. É possível escolher outro treino.
+- **Treino em andamento:** só existe um por vez. Ele sobrevive à troca de aba e ao recarregar a página.
+  Pode ser **concluído** (entra no histórico) ou **cancelado** (é descartado; as cargas já anotadas ficam).
+- **Séries:** durante o treino, cada exercício mostra uma bolinha por série. Tocar na próxima marca a série
+  como feita (e grava carga e repetições do momento); tocar na última marcada desfaz. Toques repetidos
+  em sequência são ignorados até a resposta do servidor chegar (e a API também recusa a série duplicada).
+- **Descanso:** ao marcar uma série, um cronômetro regressivo aparece no topo. Entre séries usa o descanso
+  entre séries do exercício; na última série do exercício usa o descanso entre exercícios. Tem **+15 s** e
+  **Pular**, e no fim vibra (celular) ou toca um bip (web).
+- **Carga:** os botões −/+ (de 2,5 em 2,5 kg) registram a carga no histórico do exercício depois de uma
+  pequena pausa (debounce), sem precisar abrir o exercício. Se você sair da tela antes da pausa terminar,
+  o ajuste é gravado na saída, não se perde.
+
+### Histórico (aba Perfil)
+
+Lista os últimos 10 treinos concluídos com data e hora, treino executado, duração e quantidade de séries feitas.
+
+## Arquitetura
+
+```
+[ React Native (Expo Web) ]  --fetch/JSON-->  [ Express (Node) ]  --SQL-->  [ SQLite ]
+   frontend/src/screens         HTTP :3001      backend/src/routes           academia.db
+   frontend/src/api.js                          backend/src/db.js
+```
+
+| Camada | Arquivo | Papel |
+|---|---|---|
+| Tela | `frontend/src/screens/*.js` | Estado (`useState`), efeitos (`useEffect`) e interface |
+| Componentes | `frontend/src/components/*.js` | Botão, cartão, campos, −/+, `ScreenContainer`, `AdaptiveModal`/`ConfirmDialog`, botão flutuante, cronômetro de descanso. Todos se adaptam à plataforma (ver abaixo) |
+| Hooks | `frontend/src/hooks/*.js` | Lógica reutilizável de estado: `useSalvamentoRapido` (−/+ com debounce), `useConfirmacao` (diálogos), `useAcaoUnica` (ignora toque duplo) |
+| Utilitários | `frontend/src/utils/*.js` | Formatação de datas (`datas.js`) e de tempos (`tempo.js`) |
+| Tema | `frontend/src/theme/` | Tokens: paletas clara e escura, espaçamentos, raios, tipografia e elevações por plataforma (guia visual em `frontend/DESIGN.md`) |
+| Rotas | `frontend/src/app/` | Expo Router: `(tabs)/` com as cinco abas, uma pilha em `treinar/` e outra em `treinos/` (lista → treino), layout raiz com o cronômetro de descanso |
+| Estado global | `frontend/src/state/AppContext.js` | Treino em andamento, cronômetro de descanso e aviso da tela Treinar |
+| Integração | `frontend/src/api.js` | Único lugar que faz `fetch`; trata erros e JSON |
+| Rotas/API | `backend/src/routes/*.js` | Traduz HTTP: lê a requisição, chama as regras e devolve JSON e status |
+| Serviços | `backend/src/servicos/*.js` | Regras de negócio sem HTTP (recomendação do treino do dia, registro de série) |
+| Apoio | `backend/src/{erros,validacao,queries}.js` | `ErroHttp` (erro com status), validações reutilizáveis e consultas SQL compartilhadas |
+| Dados | `backend/src/db.js` | Esquema das tabelas, migrações simples e dados de exemplo |
+
+A navegação usa **Expo Router** (rotas por arquivo): cada arquivo em `frontend/src/app/` é uma URL (`/treinar`, `/treinos/3`...), o que dá link direto, botão voltar do navegador e gesto de voltar no iOS. As telas continuam em `src/screens`; os arquivos de rota só ligam tela, navegação e estado.
+
+### Uma interface, três plataformas
+
+| | Android | iOS | Web |
+|---|---|---|---|
+| Padrão | Material Design 3 | Human Interface Guidelines | Web moderna, WCAG 2.1 AA |
+| Navegação | Barra inferior com indicador em pílula | Barra de abas translúcida (blur) | Barra lateral em telas largas (≥ 900 px), abas embaixo nas estreitas |
+| Botões | Pílula + ripple | Cantos de 12 e opacidade ao tocar | Hover, cursor de mão e anel de foco ao navegar por teclado |
+| Modal | Bottom sheet com drag handle | Folha que sobe de baixo | Diálogo centralizado; Esc fecha e o foco fica preso dentro |
+| Listas | 1 coluna | 1 coluna | 2 colunas em telas muito largas (≥ 1200 px) |
+
+Tema claro e escuro seguem o sistema (o app lê o esquema ao abrir). Alvos de toque têm 44 pt (iOS) ou 48 dp (Android/web), e as cores foram escolhidas para contraste mínimo de 4,5:1 no texto.
+
+## Modelo de dados
+
+```
+perfil (1 registro)
+tipos_treino 1 ──< treinos 1 ──< treino_exercicios >── 1 exercicios
+                      │                  1
+                      │                  ├──< registros_carga
+                      │                  └──< series_executadas
+                      └──< sessoes_treino 1 ──< series_executadas
+```
+
+- **treino_exercicios** é a tabela N:N entre treino e exercício. Guarda `series` e `repeticoes` (sempre
+  números inteiros, sem faixas como "8-12"), mais `descanso_series_seg` (padrão 60) e
+  `descanso_exercicio_seg` (padrão 90).
+- **registros_carga** guarda o histórico de cargas por exercício do treino (data, kg, observação).
+- **Índices** nas colunas de chave estrangeira e de data (`treino_exercicios.treino_id`, `registros_carga`,
+  `sessoes_treino.finalizado_em`, `series_executadas`...), criados em `db.js` com `CREATE INDEX IF NOT EXISTS`.
+- **sessoes_treino** é cada execução de um treino: `iniciado_em` e `finalizado_em` (nulo = em andamento).
+  É daqui que saem a recomendação do treino do dia e o histórico.
+- **series_executadas** guarda cada série feita numa sessão (número, carga, repetições, hora).
+- Apagar um treino apaga junto seus exercícios, sessões, séries e cargas (`ON DELETE CASCADE`).
+  Já um exercício do catálogo em uso por algum treino não pode ser excluído (`409`).
+- Remover um exercício de um treino também apaga as séries já executadas dele em sessões antigas (cascata);
+  por isso o app pede confirmação antes.
+
+## API REST
+
+| Método | Rota | Descrição |
+|---|---|---|
+| GET / PUT | `/api/perfil` | Ler / salvar perfil |
+| GET / POST | `/api/tipos-treino` | Listar / criar tipo |
+| PUT / DELETE | `/api/tipos-treino/:id` | Editar / excluir tipo (409 se houver treinos usando) |
+| GET / POST | `/api/exercicios[?grupo=Peito]` | Listar (com filtro) / criar exercício |
+| PUT / DELETE | `/api/exercicios/:id` | Editar / excluir exercício (409 se estiver em algum treino) |
+| GET / POST | `/api/treinos` | Listar (com tipo e total de exercícios) / criar treino (`400` se o tipo não existe) |
+| GET / PUT / DELETE | `/api/treinos/:id` | Detalhe com exercícios, descansos e última carga / editar / excluir |
+| POST | `/api/treinos/:id/exercicios` | Adicionar exercício ao treino (`series` e `repeticoes` inteiros; `404` se o treino não existe, `400` se o exercício não existe) |
+| PUT / DELETE | `/api/treino-exercicios/:id` | Alterar séries, repetições e descansos (atualização parcial: só o que for enviado) / remover do treino |
+| GET / POST | `/api/treino-exercicios/:id/cargas` | Histórico / anotar carga |
+| DELETE | `/api/treino-exercicios/cargas/:cargaId` | Apagar anotação |
+| GET | `/api/sessoes/treinar` | Tudo da aba Treinar: treino recomendado e o motivo, último concluído, treino em andamento, histórico recente e lista de treinos |
+| GET | `/api/sessoes/historico[?limite=10]` | Treinos concluídos, mais recentes primeiro, com `duracao_seg` e `series_feitas` |
+| POST | `/api/sessoes` | Iniciar um treino (`{ "treino_id": 2 }`). Só há um em andamento: iniciar outro descarta o anterior |
+| GET | `/api/sessoes/:id` | Sessão com as séries já executadas |
+| POST | `/api/sessoes/:id/concluir` | Concluir o treino (entra no histórico) |
+| DELETE | `/api/sessoes/:id` | Cancelar um treino em andamento |
+| POST | `/api/sessoes/:id/series` | Marcar a próxima série de um exercício (`treino_exercicio_id`, `carga_kg`, `repeticoes` inteiro, `numero` opcional). `409` se todas já foram feitas ou se o `numero` enviado não for o da próxima série (evita registrar duas vezes num toque duplo) |
+| DELETE | `/api/sessoes/:id/series/:serieId` | Desfazer a última série marcada do exercício |
+
+Códigos usados: `200` OK, `201` criado, `204` excluído, `400` validação (inclui JSON malformado), `404` não encontrado, `409` conflito.
+
+Teste rápido pelo terminal (os ids dependem do seu banco; veja-os em `GET /api/treinos`):
+
+```
+curl http://localhost:3001/api/sessoes/treinar
+curl http://localhost:3001/api/sessoes/historico
+curl http://localhost:3001/api/treinos/2
+curl -X POST http://localhost:3001/api/treino-exercicios/1/cargas -H "Content-Type: application/json" -d "{\"carga_kg\": 42.5}"
+```
+
+No Windows, o `curl` do Git Bash pode enviar acentos fora de UTF-8 e corromper o texto gravado.
+Para corpos com acentos, prefira um script Node (`fetch`) ou o próprio app.
+
+## Pontos para mostrar na aula
+
+1. **CORS**: comente `app.use(cors())` em `server.js` e veja o navegador bloquear as requisições.
+2. **Ida e volta de uma requisição**: marque uma série no treino e acompanhe o `POST` na aba Network do navegador e no log do terminal do backend.
+3. **Validação nos dois lados**: o frontend só deixa ajustar números inteiros, mas a API também valida (`400`) — envie um `curl` com `"repeticoes": "8-12"`.
+4. **Integridade referencial**: tente excluir o tipo "AB"; a chave estrangeira impede e a API responde `409`. Já ao excluir um treino, o `ON DELETE CASCADE` leva junto sessões, séries e cargas.
+5. **Dados derivados**: a "última carga" vem de uma subconsulta SQL; a duração do treino é calculada no SQL (`julianday`); o IMC é calculado só no frontend.
+6. **Regra de negócio no servidor**: a recomendação do treino do dia mora em `backend/src/servicos/sessoes.js`, separada das rotas (que só traduzem HTTP); o frontend só mostra o que a API devolve.
+7. **Estado que sobrevive ao recarregar**: o treino em andamento fica no banco, não só na memória do app; ao abrir, o app consulta `/api/sessoes/treinar` e retoma. Já o cronômetro de descanso é só do frontend e não sobrevive ao recarregar.
+8. **Debounce**: os botões −/+ respondem na hora e só chamam a API depois de uma pausa, agrupando vários toques numa única requisição. Veja `useSalvamentoRapido`: ele também grava o que estiver pendente se a tela for fechada.
+9. **Atualização parcial**: `PUT /api/treino-exercicios/:id` altera só os campos enviados, evitando que mexer em um campo sobrescreva os outros.
+10. **Migração de banco**: veja em `db.js` como colunas e tabelas novas são adicionadas a um banco já existente sem perder dados. A normalização das repetições roda uma vez só, controlada por `PRAGMA user_version`, dentro de uma transação.
+11. **Transações e índices**: `transacao()` em `db.js` agrupa operações (ex.: descartar a sessão aberta e criar a nova). Compare uma consulta com e sem índice usando `EXPLAIN QUERY PLAN`.
+12. **Concorrência e idempotência**: dê dois cliques rápidos numa série. O app ignora o segundo (`useAcaoUnica`) e a API só aceita a série cujo `numero` é o esperado.
+    Bônus: erros esperados são lançados com `throw new ErroHttp(409, '...')` e tratados num só lugar (`server.js`), em vez de `res.status(...)` espalhado.
+13. **Performance no React**: o cronômetro do treino é um componente isolado (só ele re-renderiza a cada segundo) e `ItemExercicio` usa `React.memo`. Mostre o antes e depois no React DevTools Profiler.
+14. **Robustez da camada de integração**: `api.js` tem timeout de 10 s e mensagens claras para falha de rede. Derrube o backend e veja o aviso no app.
+15. **Mesmo código, várias plataformas**: `npm run android` / `npm run ios` com Expo Go
+    (ajuste `EXPO_PUBLIC_API_URL` para o IP da máquina, ex.: `http://192.168.0.10:3001/api`).
+
+## Ideias de exercícios para os alunos
+
+- Tela para editar um exercício do catálogo (a rota `PUT /api/exercicios/:id` já existe).
+- Renomear um treino (a rota `PUT /api/treinos/:id` já existe).
+- Gráfico de evolução de carga por exercício.
+- Reordenar os exercícios do treino (campo `ordem`).
+- Guardar o cronômetro de descanso para sobreviver ao recarregar a página.
+- Estatísticas no histórico: treinos por semana, tempo médio, volume total (séries × repetições × carga).
+- Ver os detalhes de um treino do histórico (as séries e cargas daquela sessão, via `GET /api/sessoes/:id`).
+- Exclusão lógica de exercícios (coluna `ativo`) para preservar o histórico ao removê-los de um treino.
+- Dividir `TreinoDetalheScreen.js` em componentes menores (`ChipsSeries`, `HistoricoCargas`).
+- Escrever testes para `recomendar()` e `registrarSerie()` (em `backend/src/servicos/sessoes.js`), que não dependem de HTTP.
+- Cache de requisições (React Query ou SWR) para não recarregar as listas a cada troca de aba.
+- Login com vários usuários (JWT) em vez de um perfil único.

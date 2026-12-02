@@ -1,0 +1,21 @@
+// Validações reutilizadas pelas rotas. Todas lançam ErroHttp, então a rota fica só com o caminho feliz.
+import { db } from './db.js';
+import { ErroHttp } from './erros.js';
+
+// Número inteiro (sem faixas como "8-12" nem texto como "30s") dentro de [min, max]. Devolve um Number.
+export function inteiro(valor, rotulo, min = 1, max = Infinity) {
+  if (!/^\d+$/.test(String(valor)) || Number(valor) < min || Number(valor) > max) {
+    const regra = Number.isFinite(max) ? `entre ${min} e ${max}` : min >= 1 ? 'maior que zero' : 'maior ou igual a zero';
+    throw new ErroHttp(400, `${rotulo} deve ser um número inteiro ${regra}`);
+  }
+  return Number(valor);
+}
+
+// Só nomes desta lista entram no SQL (o nome da tabela não pode ser um parâmetro `?`)
+const TABELAS = new Set(['treinos', 'tipos_treino', 'exercicios', 'sessoes_treino']);
+
+// Garante que o registro existe; senão responde com o status e a mensagem dados (404 ou 400)
+export function exigirExistente(tabela, id, status, mensagem) {
+  if (!TABELAS.has(tabela)) throw new Error(`Tabela não permitida: ${tabela}`);
+  if (!db.prepare(`SELECT 1 FROM ${tabela} WHERE id = ?`).get(id)) throw new ErroHttp(status, mensagem);
+}
