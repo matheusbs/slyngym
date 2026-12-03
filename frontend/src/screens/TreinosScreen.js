@@ -7,6 +7,7 @@ import { useResponsivo } from '../hooks/useResponsivo';
 import {
   Badge, Banner, Button, Card, Chips, EmptyState, ScreenHeader, SkeletonCard, Stat, TextField,
 } from '../components';
+import { TEXTO } from '../limites';
 import { colors, radius, spacing, type } from '../theme';
 
 export default function TreinosScreen({ onAbrir, definirAcao }) {
@@ -71,6 +72,7 @@ export default function TreinosScreen({ onAbrir, definirAcao }) {
           <Text style={[type.h2, { marginBottom: spacing.md }]}>Novo treino</Text>
           <TextField
             label="Nome"
+            maxLength={TEXTO.nome}
             value={form.nome}
             onChangeText={(v) => setForm({ ...form, nome: v })}
             placeholder="Ex.: Treino C — Pernas"

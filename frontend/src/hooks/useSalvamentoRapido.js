@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
+import { LIMITES, NUMEROS } from '../limites';
 
 const ESPERA_MS = 700;
 
 // Campos ajustáveis com −/+ : limites e, quando vão para treino_exercicios, o nome da coluna na API
 const CAMPOS = {
-  series:     { min: 1, max: 20,  coluna: 'series' },
-  repeticoes: { min: 1, max: 100, coluna: 'repeticoes' },
+  series:     { ...LIMITES.series,     coluna: 'series' },
+  repeticoes: { ...LIMITES.repeticoes, coluna: 'repeticoes' },
   descSerie:  { min: 0, max: 600, coluna: 'descanso_series_seg' },
   descExerc:  { min: 0, max: 900, coluna: 'descanso_exercicio_seg' },
-  carga:      { min: 0, max: Infinity },   // vai para registros_carga, não para treino_exercicios
+  carga:      { min: NUMEROS.carga.min, max: NUMEROS.carga.max },   // vai para registros_carga, não para treino_exercicios
 };
 
 // Ajuste rápido (−/+) de um exercício do treino. Os valores locais respondem na hora e o salvamento

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { progressaoDoExercicio } from '../servicos/progressao.js';
-import { exigirExistente } from '../validacao.js';
+import { exigirExistente, texto } from '../validacao.js';
 
 const router = Router();
 
@@ -21,24 +21,20 @@ router.get('/:id/progressao', (req, res) => {
 });
 
 router.post('/', (req, res) => {
-  const { nome, grupo_muscular } = req.body;
-  if (!nome?.trim() || !grupo_muscular?.trim()) {
-    return res.status(400).json({ erro: 'Nome e grupo muscular são obrigatórios' });
-  }
+  const nome = texto(req.body.nome, 'nome', true);
+  const grupo_muscular = texto(req.body.grupo_muscular, 'grupo', true);
   const { lastInsertRowid } = db
     .prepare('INSERT INTO exercicios (nome, grupo_muscular) VALUES (?, ?)')
-    .run(nome.trim(), grupo_muscular.trim());
+    .run(nome, grupo_muscular);
   res.status(201).json(db.prepare('SELECT * FROM exercicios WHERE id = ?').get(lastInsertRowid));
 });
 
 router.put('/:id', (req, res) => {
-  const { nome, grupo_muscular } = req.body;
-  if (!nome?.trim() || !grupo_muscular?.trim()) {
-    return res.status(400).json({ erro: 'Nome e grupo muscular são obrigatórios' });
-  }
+  const nome = texto(req.body.nome, 'nome', true);
+  const grupo_muscular = texto(req.body.grupo_muscular, 'grupo', true);
   const { changes } = db
     .prepare('UPDATE exercicios SET nome = ?, grupo_muscular = ? WHERE id = ?')
-    .run(nome.trim(), grupo_muscular.trim(), req.params.id);
+    .run(nome, grupo_muscular, req.params.id);
   if (!changes) return res.status(404).json({ erro: 'Exercício não encontrado' });
   res.json(db.prepare('SELECT * FROM exercicios WHERE id = ?').get(req.params.id));
 });

@@ -17,7 +17,7 @@ router.get('/treinar', (req, res) => {
   const treinos = db.prepare(TREINOS).all();
   const ultimo = db.prepare(`${SESSAO} WHERE s.finalizado_em IS NOT NULL ORDER BY s.finalizado_em DESC, s.id DESC LIMIT 1`).get() ?? null;
   const emAndamento = db.prepare(`${SESSAO} WHERE s.finalizado_em IS NULL ORDER BY s.id DESC LIMIT 1`).get() ?? null;
-  const historico = db.prepare(`${SESSAO} WHERE s.finalizado_em IS NOT NULL ORDER BY s.finalizado_em DESC, s.id DESC LIMIT 5`).all();
+  const historico = db.prepare(`${SESSAO} WHERE s.finalizado_em IS NOT NULL ORDER BY s.finalizado_em DESC, s.id DESC LIMIT 20`).all();
   const rec = recomendar(treinos, ultimo);
   res.json({
     recomendado: rec?.treino ?? null,

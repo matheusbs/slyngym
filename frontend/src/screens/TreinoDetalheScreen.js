@@ -8,6 +8,7 @@ import { useResponsivo } from '../hooks/useResponsivo';
 import {
   Badge, Banner, Button, Card, Chips, ConfirmDialog, EmptyState, MiniStepper, NumberStepper, ScreenHeader, SkeletonCard, Stat, TextField,
 } from '../components';
+import { LIMITES, NUMEROS, TEXTO, mensagemLimite } from '../limites';
 import { useAcaoUnica } from '../hooks/useAcaoUnica';
 import { useConfirmacao } from '../hooks/useConfirmacao';
 import { useSalvamentoRapido } from '../hooks/useSalvamentoRapido';
@@ -140,12 +141,12 @@ function ItemExercicioBase({ item, indice, onMudou, planejando, emSessao, series
 
       <View style={s.numeros}>
         <MiniStepper
-          label="Séries" value={series} onEditar={(n) => definir('series', n)} teclado="number-pad"
+          label="Séries" value={series} onEditar={(n) => definir('series', n)} teclado="number-pad" limites={LIMITES.series}
           onMinus={() => ajustar('series', -1)} onPlus={() => ajustar('series', 1)}
           labelMinus={`Diminuir séries de ${item.nome}`} labelPlus={`Aumentar séries de ${item.nome}`}
         />
         <MiniStepper
-          label="Reps" value={reps} onEditar={(n) => definir('repeticoes', n)} teclado="number-pad"
+          label="Reps" value={reps} onEditar={(n) => definir('repeticoes', n)} teclado="number-pad" limites={LIMITES.repeticoes}
           onMinus={() => ajustar('repeticoes', -1)} onPlus={() => ajustar('repeticoes', 1)}
           labelMinus={`Diminuir repetições de ${item.nome}`} labelPlus={`Aumentar repetições de ${item.nome}`}
         />
@@ -166,7 +167,7 @@ function ItemExercicioBase({ item, indice, onMudou, planejando, emSessao, series
         {!planejando && (
           <MiniStepper
             label="Carga" value={formatarNumero(carga)} unit="kg" accent={Number(carga) > 0}
-            onEditar={(n) => definir('carga', n)}
+            onEditar={(n) => definir('carga', n)} limites={NUMEROS.carga}
             onMinus={() => ajustar('carga', -2.5)} onPlus={() => ajustar('carga', 2.5)}
             labelMinus={`Diminuir carga de ${item.nome}`} labelPlus={`Aumentar carga de ${item.nome}`}
           />
@@ -230,7 +231,7 @@ function ItemExercicioBase({ item, indice, onMudou, planejando, emSessao, series
           {!planejando && (
             <>
             <View style={{ height: spacing.lg }} />
-            <TextField label="Observação (vai junto no próximo ajuste de carga)" value={obs} onChangeText={setObs} placeholder="Ex.: última série falhou na 8ª" />
+            <TextField label="Observação (vai junto no próximo ajuste de carga)" value={obs} onChangeText={setObs} maxLength={TEXTO.observacao} placeholder="Ex.: última série falhou na 8ª" />
             <Banner erro={erro} sucesso={sucesso} />
             <View style={s.historicoTopo}>
               <Text style={type.label}>Histórico</Text>
@@ -305,8 +306,11 @@ function AdicionarExercicio({ treinoId, onAdicionado }) {
   const grupos = [...new Set(catalogo.map((e) => e.grupo_muscular))];
 
   async function adicionar() {
+    const valido = (v, { min, max }) => /^\d+$/.test(String(v).trim()) && Number(v) >= min && Number(v) <= max;
+    if (!valido(series, LIMITES.series)) return setErro(mensagemLimite(LIMITES.series));
+    if (!valido(reps, LIMITES.repeticoes)) return setErro(mensagemLimite(LIMITES.repeticoes));
     try {
-      await api.adicionarExercicio(treinoId, { exercicio_id: exercicioId, series: Math.round(Number(series)), repeticoes: Math.round(Number(reps)) });
+      await api.adicionarExercicio(treinoId, { exercicio_id: exercicioId, series: Number(series), repeticoes: Number(reps) });
       setExercicioId(null); setErro(null);
       onAdicionado();
     } catch (e) { setErro(e.message); }
@@ -328,8 +332,8 @@ function AdicionarExercicio({ treinoId, onAdicionado }) {
         </>
       )}
       <View style={{ flexDirection: 'row', gap: spacing.md }}>
-        <NumberStepper style={{ flex: 1.3 }} label="Séries" value={series} onChange={setSeries} step={1} min={1} />
-        <NumberStepper style={{ flex: 1.3 }} label="Repetições" value={reps} onChange={setReps} step={1} min={1} />
+        <NumberStepper style={{ flex: 1.3 }} label="Séries" value={series} onChange={setSeries} step={1} min={LIMITES.series.min} max={LIMITES.series.max} inteiro />
+        <NumberStepper style={{ flex: 1.3 }} label="Repetições" value={reps} onChange={setReps} step={1} min={LIMITES.repeticoes.min} max={LIMITES.repeticoes.max} inteiro />
       </View>
       <Banner erro={erro} />
       <Button title="Adicionar ao treino" size="lg" full onPress={adicionar} disabled={!exercicioId} />
@@ -473,7 +477,22 @@ export default function TreinoDetalheScreen({
       <View style={s.resumo}>
         <Stat label="Exercícios" value={treino.exercicios.length} style={{ flex: 1 }} />
         <Stat label="Séries totais" value={totalSeries} style={{ flex: 1 }} />
+        {planejando && (
+          <Stat
+            label={treino.duracao_media_min ? 'Duração média' : 'Duração estimada'}
+            value={`${treino.duracao_media_min ?? treino.duracao_estimada_min}`}
+            unit="min"
+            style={{ flex: 1 }}
+          />
+        )}
       </View>
+      {planejando && (
+        <Text style={[type.caption, { marginBottom: spacing.sm }]}>
+          {treino.duracao_media_min
+            ? `Duração média de ${treino.sessoes_concluidas} treino(s) concluído(s).`
+            : 'Ainda sem treinos concluídos: estimativa pelas séries e descansos.'}
+        </Text>
+      )}
       <Text style={[type.caption, { marginBottom: spacing.lg }]}>{planejando ? 'Ajuste séries, repetições e descansos de cada exercício. Para treinar, use a aba Treinar.' : 'Toque num exercício para ver o histórico e anotar observações.'}</Text>
 
       {treino.exercicios.length === 0 && (

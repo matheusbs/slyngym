@@ -5,6 +5,7 @@ import { Toque } from '../components/Toque';
 import { Grade } from '../components/Grade';
 import { useResponsivo } from '../hooks/useResponsivo';
 import { Banner, Button, Card, Chips, EmptyState, FaixaRolavel, ScreenHeader, SkeletonCard, TextField } from '../components';
+import { TEXTO } from '../limites';
 import { colors, radius, spacing, touch, type } from '../theme';
 
 export default function ExerciciosScreen({ definirAcao }) {
@@ -72,8 +73,8 @@ export default function ExerciciosScreen({ definirAcao }) {
       {formAberto && (
         <Card>
           <Text style={[type.h2, { marginBottom: spacing.md }]}>Novo exercício</Text>
-          <TextField label="Nome" value={form.nome} onChangeText={(v) => setForm({ ...form, nome: v })} placeholder="Ex.: Levantamento terra" />
-          <TextField label="Grupo muscular" value={form.grupo_muscular} onChangeText={(v) => setForm({ ...form, grupo_muscular: v })} placeholder="Escolha abaixo ou digite um novo" />
+          <TextField label="Nome" maxLength={TEXTO.nome} value={form.nome} onChangeText={(v) => setForm({ ...form, nome: v })} placeholder="Ex.: Levantamento terra" />
+          <TextField label="Grupo muscular" maxLength={TEXTO.grupo} value={form.grupo_muscular} onChangeText={(v) => setForm({ ...form, grupo_muscular: v })} placeholder="Escolha abaixo ou digite um novo" />
           <Chips opcoes={grupos.map((g) => ({ valor: g, rotulo: g }))} valor={form.grupo_muscular} onChange={(v) => setForm({ ...form, grupo_muscular: v })} />
           <Button
             title="Cadastrar exercício"
@@ -85,7 +86,7 @@ export default function ExerciciosScreen({ definirAcao }) {
         </Card>
       )}
 
-      <TextField value={busca} onChangeText={setBusca} placeholder="Buscar exercício..." style={{ marginBottom: spacing.md }} />
+      <TextField maxLength={TEXTO.busca} value={busca} onChangeText={setBusca} placeholder="Buscar exercício..." style={{ marginBottom: spacing.md }} />
       {/* "Todos" fica fixo à esquerda; só os grupos musculares rolam */}
       <View style={s.filtros}>
         <Chips

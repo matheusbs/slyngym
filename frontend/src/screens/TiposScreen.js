@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
 import { Banner, Button, Card, EmptyState, ScreenHeader, SkeletonCard, TextField } from '../components';
+import { TEXTO } from '../limites';
 import { colors, radius, spacing, type } from '../theme';
 
 const separar = (divisoes) => divisoes.split(',').map((d) => d.trim()).filter(Boolean);
@@ -9,12 +10,13 @@ const separar = (divisoes) => divisoes.split(',').map((d) => d.trim()).filter(Bo
 // Campos compartilhados entre "Novo tipo" e "Editar tipo", com prévia das divisões
 const camposDoTipo = (valores, definir) => (
   <>
-    <TextField label="Nome" value={valores.nome} onChangeText={(v) => definir({ ...valores, nome: v })} placeholder="Ex.: ABCD, Push Pull Legs" />
-    <TextField label="Descrição" value={valores.descricao} onChangeText={(v) => definir({ ...valores, descricao: v })} placeholder="Opcional" />
+    <TextField label="Nome" maxLength={TEXTO.nome} value={valores.nome} onChangeText={(v) => definir({ ...valores, nome: v })} placeholder="Ex.: ABCD, Push Pull Legs" />
+    <TextField label="Descrição" maxLength={TEXTO.descricao} value={valores.descricao} onChangeText={(v) => definir({ ...valores, descricao: v })} placeholder="Opcional" />
     <TextField
       label="Divisões (separadas por vírgula)"
       value={valores.divisoes}
-      onChangeText={(v) => definir({ ...valores, divisoes: v })}
+      maxLength={TEXTO.divisoes}
+      onChangeText={(v) => definir({ ...valores, divisoes: v.replace(/[^\p{L}\p{N},\s]/gu, '') })}
       placeholder="A,B,C,D"
       autoCapitalize="characters"
     />

@@ -1,7 +1,7 @@
 // Tela "Treinar": o sistema recomenda o treino do dia (o próximo depois do último concluído)
 // e o aluno inicia com um toque. Também permite escolher outro treino e vê o histórico recente.
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
 import { Badge, Banner, Button, Card, ConfirmDialog, EmptyState, ScreenHeader, SkeletonCard } from '../components';
 import { colors, radius, spacing, type } from '../theme';
@@ -145,14 +145,14 @@ export default function TreinarScreen({ aviso, onIniciar, onContinuar, onIrParaT
       {historico.length > 0 && (
         <>
           <Text style={[type.label, s.secao]}>Histórico recente</Text>
-          <View style={s.historico}>
+          <ScrollView style={[s.historico, s.historicoRolavel]} nestedScrollEnabled showsVerticalScrollIndicator>
             {historico.map((h, i) => (
               <View key={h.id} style={[s.itemHistorico, i > 0 && s.separador]}>
                 <Text style={[type.body, { flex: 1 }]} numberOfLines={1}>{h.treino_nome}</Text>
                 <Text style={type.caption}>{dia(h.finalizado_em)}</Text>
               </View>
             ))}
-          </View>
+          </ScrollView>
         </>
       )}
 
@@ -180,6 +180,7 @@ const s = StyleSheet.create({
     backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
     paddingHorizontal: spacing.lg,
   },
+  historicoRolavel: { maxHeight: 270 },
   itemHistorico: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
   separador: { borderTopWidth: 1, borderTopColor: colors.border },
 });

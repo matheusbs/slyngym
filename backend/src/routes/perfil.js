@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { exerciciosComProgressao } from '../servicos/progressao.js';
-import { decimalOpcional } from '../validacao.js';
+import { decimalOpcional, numeroDe, texto } from '../validacao.js';
 
 const router = Router();
 
@@ -51,8 +51,12 @@ router.get('/medidas', (req, res) => {
 
 // PUT /api/perfil -> cria ou atualiza o perfil
 router.put('/', (req, res) => {
-  const { nome, idade, peso_kg, altura_cm, objetivo, percentual_gordura } = req.body;
-  if (!nome?.trim()) return res.status(400).json({ erro: 'Nome é obrigatório' });
+  const { percentual_gordura } = req.body;
+  const nome = texto(req.body.nome, 'nome', true);
+  const objetivo = texto(req.body.objetivo, 'objetivo');
+  const idade = numeroDe(req.body.idade, 'idade', true);
+  const peso_kg = numeroDe(req.body.peso_kg, 'peso');
+  const altura_cm = numeroDe(req.body.altura_cm, 'altura');
   const gordura = decimalOpcional(percentual_gordura, '% de gordura', 1, 70);
 
   db.prepare(`
@@ -62,7 +66,7 @@ router.put('/', (req, res) => {
       nome = excluded.nome, idade = excluded.idade, peso_kg = excluded.peso_kg,
       altura_cm = excluded.altura_cm, objetivo = excluded.objetivo,
       percentual_gordura = excluded.percentual_gordura
-  `).run(nome.trim(), idade ?? null, peso_kg ?? null, altura_cm ?? null, objetivo ?? null, gordura);
+  `).run(nome, idade, peso_kg, altura_cm, objetivo, gordura);
 
   // Guarda a medida de hoje no histórico (uma por dia: salvar de novo no mesmo dia atualiza)
   if (peso_kg) {
@@ -70,7 +74,7 @@ router.put('/', (req, res) => {
       INSERT INTO medidas_corporais (peso_kg, altura_cm, percentual_gordura) VALUES (?, ?, ?)
       ON CONFLICT(data) DO UPDATE SET peso_kg = excluded.peso_kg, altura_cm = excluded.altura_cm,
                                       percentual_gordura = excluded.percentual_gordura
-    `).run(peso_kg, altura_cm ?? null, gordura);
+    `).run(peso_kg, altura_cm, gordura);
   }
 
   res.json(buscar());

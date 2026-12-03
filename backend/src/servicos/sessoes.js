@@ -2,6 +2,7 @@
 import { db } from '../db.js';
 import { ErroHttp } from '../erros.js';
 import { SESSAO } from '../queries.js';
+import { inteiroDe, numeroDe } from '../validacao.js';
 
 // Regra da recomendação: dentro do MESMO tipo do último treino concluído (ex.: AB), vem o
 // treino seguinte na ordem das divisões (A → B → A → ...). Sem histórico, começa pelo primeiro.
@@ -24,9 +25,8 @@ export function registrarSerie(sessaoId, { treino_exercicio_id, carga_kg, repeti
     .get(treino_exercicio_id, sessao.treino_id);
   if (!item) throw new ErroHttp(400, 'Esse exercício não faz parte do treino em andamento');
 
-  if (carga_kg != null && !(Number(carga_kg) >= 0)) throw new ErroHttp(400, 'Carga inválida');
-  if (repeticoes != null && !(Number.isInteger(Number(repeticoes)) && Number(repeticoes) >= 1))
-    throw new ErroHttp(400, 'Repetições deve ser um número inteiro maior que zero');
+  numeroDe(carga_kg, 'carga');
+  if (repeticoes != null) inteiroDe(repeticoes, 'repeticoes');
 
   const { n: feitas } = db
     .prepare('SELECT COUNT(*) AS n FROM series_executadas WHERE sessao_id = ? AND treino_exercicio_id = ?')

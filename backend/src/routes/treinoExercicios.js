@@ -1,14 +1,14 @@
 // Rotas de um exercício dentro de um treino: séries/repetições e anotações de carga
 import { Router } from 'express';
 import { db } from '../db.js';
-import { inteiro } from '../validacao.js';
+import { inteiro, LIMITES, numeroDe, texto } from '../validacao.js';
 
 const router = Router();
 
 // Atualização parcial: só os campos enviados mudam (o app manda apenas o que o usuário ajustou)
 const CAMPOS = {
-  series:                 { rotulo: 'Séries', min: 1, max: 20 },
-  repeticoes:             { rotulo: 'Repetições', min: 1, max: 100 },
+  series:                 LIMITES.series,
+  repeticoes:             LIMITES.repeticoes,
   descanso_series_seg:    { rotulo: 'Descanso entre séries', min: 0, max: 600 },
   descanso_exercicio_seg: { rotulo: 'Descanso entre exercícios', min: 0, max: 900 },
 };
@@ -42,12 +42,13 @@ router.get('/:id/cargas', (req, res) => {
 
 // POST /api/treino-exercicios/:id/cargas -> anota a carga de hoje (ou de uma data enviada)
 router.post('/:id/cargas', (req, res) => {
-  const carga = Number(req.body.carga_kg);
-  if (!Number.isFinite(carga) || carga < 0) return res.status(400).json({ erro: 'Carga inválida' });
+  const carga = numeroDe(req.body.carga_kg, 'carga');
+  if (carga === null) return res.status(400).json({ erro: 'Carga é obrigatória' });
+  const observacao = texto(req.body.observacao, 'observacao');
   const { lastInsertRowid } = db.prepare(`
     INSERT INTO registros_carga (treino_exercicio_id, data, carga_kg, observacao)
     VALUES (?, COALESCE(?, date('now', 'localtime')), ?, ?)
-  `).run(req.params.id, req.body.data ?? null, carga, req.body.observacao || null);
+  `).run(req.params.id, req.body.data ?? null, carga, observacao);
   res.status(201).json(db.prepare('SELECT * FROM registros_carga WHERE id = ?').get(lastInsertRowid));
 });
 

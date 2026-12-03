@@ -89,6 +89,27 @@ Você informa o **% de gordura**; o app calcula o restante (nada disso é gravad
 
 `GET` e `PUT /api/perfil` devolvem `percentual_gordura` (1 a 70), `massa_livre_gordura_kg` e `basal_kcal`. Sem peso ou sem % de gordura, os dois calculados vêm `null`. Bancos antigos ganham a coluna `percentual_gordura` automaticamente ao subir o backend.
 
+### Validação de séries e repetições
+- Limites: **séries de 1 a 20** e **repetições de 1 a 100**, sempre inteiros — sem zero, negativos, decimais ou texto.
+- Backend (`backend/src/validacao.js`, `LIMITES`): rejeita com HTTP 400 e mensagem clara (criar/editar exercício do treino e registrar série).
+- Frontend (`frontend/src/limites.js`, espelho do backend): o campo só aceita dígitos (o `-` não é digitado), valores fora do intervalo são corrigidos ao sair do campo com um aviso, e o formulário "Adicionar exercício" valida antes de enviar.
+
+### Limites dos campos digitados
+| Campo | Limite |
+|---|---|
+| Nome (perfil, exercício, tipo, treino) | até 60 caracteres, obrigatório |
+| Grupo muscular / Objetivo | até 40 caracteres |
+| Descrição / Observação da carga | até 200 caracteres |
+| Divisões do tipo | até 10 itens diferentes, 10 caracteres cada |
+| Idade / Peso / Altura | 10–120 anos (inteiro) / 20–400 kg / 100–260 cm |
+| % de gordura | 1–70 |
+| Carga | 0–1000 kg |
+
+Os limites ficam em `backend/src/validacao.js` (`TEXTO`, `NUMEROS`) e são espelhados em `frontend/src/limites.js`. A tela impede digitar além do tamanho (`maxLength`) e a API valida de novo.
+
+### Duração do treino
+Ao editar um treino (aba Treinos) aparece a **duração média** dos treinos concluídos (`duracao_media_min` em `GET /api/treinos/:id`). Sem nenhum concluído, mostra uma **estimativa** pelas séries e descansos.
+
 ### Histórico (aba Perfil)
 
 Lista os últimos 10 treinos concluídos com data e hora, treino executado, duração e quantidade de séries feitas.

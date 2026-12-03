@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { mensagemLimite } from '../limites';
 import { colors, formatarNumero, radius, spacing, touch, type } from '../theme';
 import { Toque } from './Toque';
 
@@ -26,10 +27,30 @@ const paraNumero = (v) => {
 };
 
 // Campo numérico grande com botões −/+ (carga, séries). Valor é string, aceita vírgula.
-export function NumberStepper({ label, value, onChange, step = 1, unit, min = 0, placeholder = '0', style }) {
+// `min`/`max` limitam o valor (botões, digitação e saída do campo); `inteiro` aceita só dígitos.
+// O sinal de menos nunca é aceito. Valor fora dos limites é corrigido ao sair do campo, com um aviso.
+export function NumberStepper({ label, value, onChange, step = 1, unit, min = 0, max = Infinity, inteiro, rotulo, placeholder = '0', style }) {
+  const [aviso, setAviso] = useState(null);
+  useEffect(() => {
+    if (!aviso) return undefined;
+    const t = setTimeout(() => setAviso(null), 3500);
+    return () => clearTimeout(t);
+  }, [aviso]);
+  const limitar = (n) => Math.min(max, Math.max(min, n));
   const ajustar = (delta) => {
-    const novo = Math.max(min, Math.round((paraNumero(value) + delta) * 100) / 100);
-    onChange(formatarNumero(novo));
+    setAviso(null);
+    onChange(formatarNumero(limitar(Math.round((paraNumero(value) + delta) * 100) / 100)));
+  };
+  // Digitação: só dígitos (e um separador decimal quando não é inteiro)
+  const digitar = (texto) => onChange(inteiro ? texto.replace(/\D/g, '') : texto.replace(/[^0-9.,]/g, ''));
+  const confirmar = () => {
+    if (String(value).trim() === '') return;
+    const n = paraNumero(value);
+    const ajustado = limitar(inteiro ? Math.round(n) : n);
+    if (ajustado !== n || (inteiro && !Number.isInteger(n))) {
+      setAviso(mensagemLimite({ rotulo: rotulo ?? label, min, max }));
+      onChange(formatarNumero(ajustado));
+    }
   };
   return (
     <View style={[s.campo, style]}>
@@ -46,8 +67,9 @@ export function NumberStepper({ label, value, onChange, step = 1, unit, min = 0,
         <View style={s.valorCaixa}>
           <TextInput
             value={value}
-            onChangeText={onChange}
-            keyboardType="decimal-pad"
+            onChangeText={digitar}
+            onBlur={confirmar}
+            keyboardType={inteiro ? 'number-pad' : 'decimal-pad'}
             placeholder={placeholder}
             placeholderTextColor={colors.textMuted}
             selectTextOnFocus
@@ -65,6 +87,7 @@ export function NumberStepper({ label, value, onChange, step = 1, unit, min = 0,
           <Text style={s.passoTexto}>+</Text>
         </Toque>
       </View>
+      {aviso && <Text style={s.aviso} accessibilityLiveRegion="polite">{aviso}</Text>}
     </View>
   );
 }
@@ -73,19 +96,24 @@ export function NumberStepper({ label, value, onChange, step = 1, unit, min = 0,
 // rótulo à esquerda e, à direita, um campo "pílula" com botões tonais − / + (alvo de toque 48dp).
 // Valor do MiniStepper que também aceita digitação: tocar no número abre o teclado, e ao sair do campo
 // (ou confirmar) o valor é aplicado. Aceita vírgula ou ponto; texto inválido é descartado.
-function ValorDigitavel({ value, accent, onEditar, teclado, rotulo }) {
+function ValorDigitavel({ value, accent, onEditar, teclado, rotulo, limites, onAviso }) {
   const [texto, setTexto] = useState(null);   // null = não está editando
+  const inteiro = teclado === 'number-pad';
+  // Nunca aceita sinal de menos nem letras
+  const digitar = (v) => setTexto(inteiro ? v.replace(/\D/g, '') : v.replace(/[^0-9.,]/g, ''));
   const confirmar = () => {
     if (texto == null) return;
     const n = Number(texto.trim().replace(',', '.'));
     setTexto(null);
-    if (texto.trim() !== '' && Number.isFinite(n)) onEditar(n);
+    if (texto.trim() === '' || !Number.isFinite(n)) return;
+    if (limites && (n < limites.min || n > limites.max || (inteiro && !Number.isInteger(n)))) onAviso?.(mensagemLimite(limites));
+    onEditar(n);   // o hook corrige para dentro dos limites
   };
   return (
     <TextInput
       value={texto ?? String(value)}
       onFocus={() => setTexto(String(value))}
-      onChangeText={setTexto}
+      onChangeText={digitar}
       onBlur={confirmar}
       onSubmitEditing={confirmar}
       keyboardType={teclado}
@@ -98,7 +126,13 @@ function ValorDigitavel({ value, accent, onEditar, teclado, rotulo }) {
 }
 
 // Com `onEditar`, o valor vira um campo de texto (`teclado` = 'decimal-pad' ou 'number-pad').
-export function MiniStepper({ label, value, unit, accent, onMinus, onPlus, labelMinus, labelPlus, onEditar, teclado = 'decimal-pad', style }) {
+export function MiniStepper({ label, value, unit, accent, onMinus, onPlus, labelMinus, labelPlus, onEditar, teclado = 'decimal-pad', limites, style }) {
+  const [aviso, setAviso] = useState(null);
+  useEffect(() => {
+    if (!aviso) return undefined;
+    const t = setTimeout(() => setAviso(null), 3500);
+    return () => clearTimeout(t);
+  }, [aviso]);
   const botao = (texto, onPress, rotulo) => (
     <Toque
       onPress={onPress}
@@ -113,18 +147,21 @@ export function MiniStepper({ label, value, unit, accent, onMinus, onPlus, label
     </Toque>
   );
   return (
-    <View style={[s.mini, style]}>
+    <View style={style}>
+    <View style={s.mini}>
       <Text style={s.miniRotulo}>{label}</Text>
       <View style={s.miniPilula}>
         {botao('−', onMinus, labelMinus)}
         <View style={s.miniValor}>
           {onEditar
-            ? <ValorDigitavel value={value} accent={accent} onEditar={onEditar} teclado={teclado} rotulo={label} />
+            ? <ValorDigitavel value={value} accent={accent} onEditar={onEditar} teclado={teclado} rotulo={label} limites={limites} onAviso={setAviso} />
             : <Text style={[s.miniNumero, accent && { color: colors.accent }]} numberOfLines={1}>{value}</Text>}
           {unit && <Text style={s.miniUnidade}>{unit}</Text>}
         </View>
         {botao('+', onPlus, labelPlus)}
       </View>
+    </View>
+    {aviso && <Text style={s.aviso} accessibilityLiveRegion="polite">{aviso}</Text>}
     </View>
   );
 }
@@ -145,11 +182,12 @@ const s = StyleSheet.create({
   },
   miniBotaoPressionado: { backgroundColor: colors.accentPressed },
   miniBotaoTexto: { fontSize: 22, lineHeight: 24, fontWeight: '500', color: colors.accent },
-  miniValor: { minWidth: 76, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', paddingHorizontal: 8 },
+  miniValor: { width: 96, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', paddingHorizontal: 8 },
   miniNumero: { fontSize: 22, fontWeight: '500', color: colors.text, fontVariant: ['tabular-nums'] },
-  miniEntrada: { minWidth: 56, padding: 0, textAlign: 'center', ...Platform.select({ web: { outlineStyle: 'none' } }) },
+  miniEntrada: { flexShrink: 1, width: 64, minWidth: 0, padding: 0, textAlign: 'center', ...Platform.select({ web: { outlineStyle: 'none' } }) },
   miniEntradaFoco: { backgroundColor: colors.accentSoft, borderRadius: radius.sm },
   miniUnidade: { fontSize: 12, fontWeight: '500', color: colors.textSecondary, marginLeft: 4 },
+  aviso: { fontSize: 12, color: colors.danger, marginTop: 4, textAlign: 'right' },
   campo: { marginBottom: spacing.lg },
   rotulo: { ...type.label, marginBottom: spacing.sm },
   input: {

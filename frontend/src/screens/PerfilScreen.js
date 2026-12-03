@@ -5,16 +5,17 @@ import { Toque } from '../components/Toque';
 import { ProgressaoModal } from './ProgressaoModal';
 import { dataHora, duracao } from '../utils/datas';
 import { Banner, Card, Chips, ConfirmDialog, DesfoqueVidro, GraficoLinha, GraficoPilha, ScreenHeader, SkeletonCard, Stat, TextField } from '../components';
+import { NUMEROS, TEXTO } from '../limites';
 import { colors, efeitoVidroWeb, estilo, formatarNumero, radius, spacing, trocarEstilo, type } from '../theme';
 
 const OBJETIVOS = ['Hipertrofia', 'Emagrecimento', 'Força', 'Condicionamento', 'Saúde'];
 
 // Campos que o usuário edita tocando na própria informação
 const CAMPOS = {
-  nome: { rotulo: 'Nome', teclado: 'default' },
-  idade: { rotulo: 'Idade', unidade: 'anos', teclado: 'numeric', inteiro: true, max: 120 },
-  peso_kg: { rotulo: 'Peso', unidade: 'kg', teclado: 'decimal-pad', max: 400 },
-  altura_cm: { rotulo: 'Altura', unidade: 'cm', teclado: 'numeric', max: 260 },
+  nome: { rotulo: 'Nome', teclado: 'default', maxLength: TEXTO.nome },
+  idade: { ...NUMEROS.idade, unidade: 'anos', teclado: 'numeric' },
+  peso_kg: { ...NUMEROS.peso, unidade: 'kg', teclado: 'decimal-pad' },
+  altura_cm: { ...NUMEROS.altura, unidade: 'cm', teclado: 'numeric' },
   percentual_gordura: { rotulo: '% de gordura', unidade: '%', teclado: 'decimal-pad', min: 1, max: 70 },
   objetivo: { rotulo: 'Objetivo' },
 };
@@ -189,7 +190,7 @@ export default function PerfilScreen() {
             style={({ pressed }) => [s.metrica, pressed && s.pressionado]}
           >
             <Stat label={rotulo} value={valor} unit={unidade} />
-            <Text style={s.dica}>✎ editar</Text>
+            <Text style={s.dica}>✎</Text>
           </Toque>
         ))}
         <View style={s.metrica}>
@@ -207,7 +208,7 @@ export default function PerfilScreen() {
           style={({ pressed }) => [s.metrica, pressed && s.pressionado]}
         >
           <Stat label="% Gordura" value={formatarNumero(gordura)} unit={gordura ? '%' : undefined} />
-          <Text style={s.dica}>✎ editar</Text>
+          <Text style={s.dica}>✎</Text>
         </Toque>
         <View style={s.metrica}>
           <Stat label="Massa livre" value={formatarNumero(mlg)} unit={mlg ? 'kg' : undefined} />
@@ -344,6 +345,7 @@ export default function PerfilScreen() {
             value={editando.valor}
             onChangeText={(v) => { setEditando({ ...editando, valor: v }); setErroCampo(null); }}
             keyboardType={CAMPOS[editando.campo].teclado}
+            maxLength={CAMPOS[editando.campo].maxLength ?? 8}
             autoFocus
             selectTextOnFocus
             onSubmitEditing={salvarCampo}
