@@ -13,6 +13,8 @@ on:
     paths:
       - 'backend/**'
       - '.github/workflows/backend-ci.yml'
+  # Disparo manual: Actions → este workflow → Run workflow
+  workflow_dispatch:
 
 # Novo commit no mesmo PR/branch cancela a execução anterior ainda em andamento
 concurrency:

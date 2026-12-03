@@ -13,6 +13,8 @@ on:
     paths:
       - 'frontend/**'
       - '.github/workflows/mobile-ci.yml'
+  # Disparo manual: Actions → este workflow → Run workflow
+  workflow_dispatch:
 
 # Novo commit no mesmo PR/branch cancela a execução anterior ainda em andamento
 concurrency:
