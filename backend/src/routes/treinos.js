@@ -1,11 +1,28 @@
 import { Router } from 'express';
 import { db } from '../db.js';
+import { ErroHttp } from '../erros.js';
 import { TREINOS } from '../queries.js';
 import { exigirExistente, inteiroDe, texto } from '../validacao.js';
 
 const router = Router();
 
 const exigirTipo = (id) => exigirExistente('tipos_treino', id, 400, 'Tipo de treino inexistente');
+
+// A divisão (sessão A, B, C...) é obrigatória, precisa existir no tipo escolhido e cada divisão do tipo
+// tem um só treino: a quantidade de treinos de um tipo é a quantidade de divisões dele.
+function validarDivisao(tipoId, divisao, ignorarId = 0, emSequencia = false) {
+  const { divisoes } = db.prepare('SELECT divisoes FROM tipos_treino WHERE id = ?').get(tipoId);
+  const validas = divisoes.split(',').map((d) => d.trim()).filter(Boolean);
+  if (!divisao) throw new ErroHttp(400, `Escolha a divisão do treino (${validas.join(', ')})`);
+  if (!validas.includes(divisao)) throw new ErroHttp(400, `Divisão "${divisao}" não existe neste tipo (use ${validas.join(', ')})`);
+  const usada = db.prepare('SELECT nome FROM treinos WHERE tipo_id = ? AND divisao = ? AND id <> ?').get(tipoId, divisao, ignorarId);
+  if (usada) throw new ErroHttp(409, `A divisão ${divisao} deste tipo já tem um treino: "${usada.nome}"`);
+  if (emSequencia) {   // treino novo: as sessões se cadastram em ordem (A, depois B, depois C...)
+    const ocupadas = new Set(db.prepare('SELECT divisao FROM treinos WHERE tipo_id = ?').all(tipoId).map((r) => r.divisao));
+    const proxima = validas.find((d) => !ocupadas.has(d));
+    if (divisao !== proxima) throw new ErroHttp(409, `Cadastre as sessões em ordem: a próxima do tipo é a ${proxima}`);
+  }
+}
 
 // Lista de treinos com o nome do tipo e a quantidade de exercícios (JOIN + subconsulta)
 router.get('/', (req, res) => {
@@ -57,6 +74,9 @@ router.post('/', (req, res) => {
   if (!tipo_id) return res.status(400).json({ erro: 'Nome e tipo são obrigatórios' });
   const divisao = texto(req.body.divisao, 'divisoes');
   exigirTipo(tipo_id);
+  const tipo = db.prepare('SELECT nome, ativo FROM tipos_treino WHERE id = ?').get(tipo_id);
+  if (!tipo.ativo) throw new ErroHttp(409, `Só o tipo ativo recebe treinos novos: ative "${tipo.nome}" antes`);
+  validarDivisao(tipo_id, divisao, 0, true);
   const { lastInsertRowid } = db
     .prepare('INSERT INTO treinos (nome, tipo_id, divisao) VALUES (?, ?, ?)')
     .run(nome, tipo_id, divisao);
@@ -69,6 +89,7 @@ router.put('/:id', (req, res) => {
   if (!tipo_id) return res.status(400).json({ erro: 'Nome e tipo são obrigatórios' });
   const divisao = texto(req.body.divisao, 'divisoes');
   exigirTipo(tipo_id);
+  validarDivisao(tipo_id, divisao, Number(req.params.id));
   const { changes } = db
     .prepare('UPDATE treinos SET nome = ?, tipo_id = ?, divisao = ? WHERE id = ?')
     .run(nome, tipo_id, divisao, req.params.id);

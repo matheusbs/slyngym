@@ -10,6 +10,8 @@ export function recomendar(treinos, ultimo) {
   if (treinos.length === 0) return null;
   if (!ultimo) return { treino: treinos[0], motivo: 'Você ainda não concluiu nenhum treino. Comece pelo primeiro!' };
   const mesmoTipo = treinos.filter((t) => t.tipo_id === ultimo.tipo_id);
+  // Último treino foi de outro tipo (o ativo mudou): recomeça pelo primeiro treino do tipo ativo
+  if (mesmoTipo.length === 0) return { treino: treinos[0], motivo: 'Você trocou de tipo de treino. Comece pelo primeiro!' };
   const posicao = mesmoTipo.findIndex((t) => t.id === ultimo.treino_id);
   const proximo = mesmoTipo[(posicao + 1) % mesmoTipo.length];
   return { treino: proximo, motivo: `O último treino concluído foi "${ultimo.treino_nome}".` };

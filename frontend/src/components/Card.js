@@ -1,5 +1,5 @@
 import { Platform, StyleSheet, View } from 'react-native';
-import { colors, efeitoVidroWeb, elevacao, radius, spacing, vidro } from '../theme';
+import { colors, efeitoVidroWeb, elevacao, radius, sombraVidro, spacing, vidro } from '../theme';
 import { DesfoqueVidro } from './Vidro';
 import { Toque } from './Toque';
 
@@ -35,7 +35,7 @@ const s = StyleSheet.create({
     padding: spacing.lg,
     marginBottom: spacing.md,
   },
-  vidro: { overflow: 'hidden', borderWidth: 1, borderColor: colors.border, ...elevacao(2) },
+  vidro: { overflow: 'hidden', borderWidth: 1, borderColor: colors.border, ...sombraVidro(2) },
   highlight: { borderWidth: 1.5, borderColor: colors.accent },
   hover: { backgroundColor: colors.surfaceRaised, borderColor: colors.borderStrong },
   pressionado: { backgroundColor: colors.surfaceRaised },

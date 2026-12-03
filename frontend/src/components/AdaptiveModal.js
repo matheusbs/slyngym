@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, efeitoVidroWeb, elevacao, radius, spacing, vidro } from '../theme';
+import { colors, efeitoVidroWeb, elevacao, radius, sombraVidro, spacing, vidro } from '../theme';
 import { DesfoqueVidro } from './Vidro';
 
 // Modal adaptado à plataforma:
@@ -55,7 +55,7 @@ export function AdaptiveModal({ visible, onClose, rotulo, children }) {
 }
 
 const s = StyleSheet.create({
-  vidro: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.borderStrong, overflow: 'hidden' },
+  vidro: { backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.borderStrong, overflow: 'hidden', ...sombraVidro(5) },
   cena: { flex: 1, backgroundColor: colors.scrim },
   centro: { alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
   base: { justifyContent: 'flex-end', alignItems: 'center' },

@@ -14,7 +14,9 @@ const buscarSessao = (id) => db.prepare(`${SESSAO} WHERE s.id = ?`).get(id);
 
 // GET /api/sessoes/treinar -> tudo que a tela "Treinar" precisa numa chamada só
 router.get('/treinar', (req, res) => {
-  const treinos = db.prepare(TREINOS).all();
+  // Só os treinos do tipo ativo entram na recomendação e na lista da tela Treinar
+  const ativo = db.prepare('SELECT id, nome FROM tipos_treino WHERE ativo = 1').get() ?? null;
+  const treinos = db.prepare(TREINOS).all().filter((t) => t.tipo_id === ativo?.id);
   const ultimo = db.prepare(`${SESSAO} WHERE s.finalizado_em IS NOT NULL ORDER BY s.finalizado_em DESC, s.id DESC LIMIT 1`).get() ?? null;
   const emAndamento = db.prepare(`${SESSAO} WHERE s.finalizado_em IS NULL ORDER BY s.id DESC LIMIT 1`).get() ?? null;
   const historico = db.prepare(`${SESSAO} WHERE s.finalizado_em IS NOT NULL ORDER BY s.finalizado_em DESC, s.id DESC LIMIT 20`).all();
@@ -26,6 +28,7 @@ router.get('/treinar', (req, res) => {
     emAndamento,
     historico,
     treinos,
+    tipoAtivo: ativo,
   });
 });
 

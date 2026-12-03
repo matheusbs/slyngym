@@ -1,5 +1,5 @@
 import { ActivityIndicator, StyleSheet, Text } from 'react-native';
-import { colors, radius, spacing, touch } from '../theme';
+import { colors, radius, sombraVidro, spacing, touch, vidro } from '../theme';
 import { Toque } from './Toque';
 
 const VARIANTES = {
@@ -39,6 +39,7 @@ export function Button({
       style={[
         s.base,
         { minHeight: size === 'lg' ? touch.large : touch.min, backgroundColor: v.bg, borderColor: v.border },
+        vidro && variant === 'primary' && !inativo && sombraVidro(1),
         full && s.full,
         inativo && s.inativo,
         style,

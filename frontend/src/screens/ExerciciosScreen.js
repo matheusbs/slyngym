@@ -106,7 +106,7 @@ export default function ExerciciosScreen({ definirAcao }) {
         </FaixaRolavel>
       </View>
 
-      <Banner {...msg} />
+      <Banner {...msg} aoExpirar={() => setMsg({})} />
 
       {carregando && (<><SkeletonCard linhas={3} /><SkeletonCard linhas={3} /></>)}
       {!carregando && filtrados.length === 0 && (

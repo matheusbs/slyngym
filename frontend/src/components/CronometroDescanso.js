@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, Vibration, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, elevacao, radius, spacing } from '../theme';
+import { colors, elevacao, radius, sombraVidro, spacing } from '../theme';
 import { Toque } from './Toque';
 
 const mmss = (seg) => `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, '0')}`;
@@ -96,6 +96,7 @@ const s = StyleSheet.create({
     width: '100%', maxWidth: 560, backgroundColor: colors.surfaceRaised, borderRadius: radius.lg,
     borderWidth: 1, borderColor: colors.borderStrong, padding: spacing.lg, overflow: 'hidden',
     ...elevacao(4),
+    ...sombraVidro(4),
   },
   cartaoPronto: { borderColor: colors.accent },
   linha: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

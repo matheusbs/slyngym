@@ -1,4 +1,5 @@
 // Componentes de exibição: Badge, Stat, ScreenHeader, Chips, Banner, EmptyState, SkeletonCard
+import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing, touch, type } from '../theme';
 import { Button } from './Button';
@@ -66,6 +67,7 @@ export function ScreenHeader({ eyebrow, title, subtitle, onBack, backLabel = 'Vo
 }
 
 // Seleção por chips (substitui <select>), 44pt de altura mínima
+// opção com `desabilitada: true` aparece apagada e não pode ser escolhida
 export function Chips({ opcoes, valor, onChange, style }) {
   return (
     <View style={[s.chips, style]}>
@@ -75,10 +77,11 @@ export function Chips({ opcoes, valor, onChange, style }) {
           <Toque
             key={String(o.valor)}
             onPress={() => onChange(o.valor)}
+            disabled={o.desabilitada}
             accessibilityRole="button"
-            accessibilityState={{ selected: ativo }}
+            accessibilityState={{ selected: ativo, disabled: !!o.desabilitada }}
             hoverStyle={ativo ? undefined : s.chipHover}
-            style={({ pressed }) => [s.chip, ativo && s.chipAtivo, pressed && !ativo && s.chipPressionado]}
+            style={({ pressed }) => [s.chip, ativo && s.chipAtivo, pressed && !ativo && s.chipPressionado, o.desabilitada && { opacity: 0.35 }]}
           >
             <Text style={[s.chipTexto, ativo && s.chipTextoAtivo]}>{o.rotulo}</Text>
           </Toque>
@@ -88,8 +91,18 @@ export function Chips({ opcoes, valor, onChange, style }) {
   );
 }
 
-export function Banner({ erro, sucesso, style }) {
-  if (!erro && !sucesso) return null;
+// Mensagem de erro ou confirmação. Some sozinha depois de alguns segundos: `aoExpirar` deixa a tela limpar
+// o próprio estado (assim uma mensagem igual pode voltar a aparecer); sem ele, o Banner só se esconde.
+export const TEMPO_MENSAGEM_MS = 5000;
+export function Banner({ erro, sucesso, style, aoExpirar }) {
+  const [escondido, setEscondido] = useState(false);
+  useEffect(() => {
+    setEscondido(false);
+    if (!erro && !sucesso) return undefined;
+    const t = setTimeout(() => { setEscondido(true); aoExpirar?.(); }, TEMPO_MENSAGEM_MS);
+    return () => clearTimeout(t);
+  }, [erro, sucesso]);
+  if ((!erro && !sucesso) || escondido) return null;
   return (
     <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={[s.banner, { backgroundColor: erro ? colors.dangerSoft : colors.accentSoft }, style]}>
       <Text style={[s.bannerTexto, { color: erro ? colors.danger : colors.accent }]}>

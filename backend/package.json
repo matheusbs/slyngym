@@ -5,7 +5,8 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
-    "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js"
+    "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
+    "popular": "node --disable-warning=ExperimentalWarning src/popular.js"
   },
   "dependencies": {
     "cors": "^2.8.6",

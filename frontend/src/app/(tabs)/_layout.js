@@ -7,7 +7,7 @@ import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icone } from '../../components';
 import { useResponsivo } from '../../hooks/useResponsivo';
-import { alturaAbas, colors, efeitoVidroWeb, esquema, fundoTela, radius, spacing, vidro } from '../../theme';
+import { alturaAbas, colors, efeitoVidroWeb, esquema, fundoTela, radius, sombraVidro, spacing, vidro } from '../../theme';
 
 function IconeAba({ nome, focused, color }) {
   const icone = <Icone nome={nome} cor={color} ativo={focused} tamanho={24} />;
@@ -52,7 +52,7 @@ export default function AbasLayout() {
               tabBarPosition: 'left',
               tabBarVariant: 'material',
               tabBarLabelPosition: 'beside-icon',
-              tabBarStyle: { backgroundColor: colors.surface, borderRightColor: colors.border, borderRightWidth: 1, paddingTop: spacing.xl, ...efeitoVidroWeb },
+              tabBarStyle: { backgroundColor: colors.surface, borderRightColor: colors.border, borderRightWidth: 1, paddingTop: spacing.xl, ...efeitoVidroWeb, ...sombraVidro(3) },
               tabBarActiveBackgroundColor: colors.accentSoft,
               tabBarItemStyle: { borderRadius: radius.md },
             }

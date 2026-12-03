@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
-import { Banner, Button, Card, EmptyState, ScreenHeader, SkeletonCard, TextField } from '../components';
+import { Badge, Banner, Button, Card, EmptyState, ScreenHeader, SkeletonCard, TextField } from '../components';
 import { TEXTO } from '../limites';
 import { colors, radius, spacing, type } from '../theme';
 
@@ -109,7 +109,7 @@ export default function TiposScreen({ definirAcao }) {
         </Card>
       )}
 
-      <Banner {...msg} />
+      <Banner {...msg} aoExpirar={() => setMsg({})} />
 
       {carregando && (<><SkeletonCard /><SkeletonCard /></>)}
       {!carregando && tipos.length === 0 && !msg.erro && (
@@ -130,10 +130,15 @@ export default function TiposScreen({ definirAcao }) {
           <Card key={t.id}>
             <View style={s.topo}>
               <View style={{ flex: 1 }}>
-                <Text style={type.h2}>{t.nome}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                  <Text style={type.h2}>{t.nome}</Text>
+                  {!!t.ativo && <Badge tone="accent">Ativo</Badge>}
+                </View>
                 {!!t.descricao && <Text style={[type.caption, { marginTop: spacing.xs }]}>{t.descricao}</Text>}
               </View>
-              <Button title="Editar" variant="secondary" onPress={() => iniciarEdicao(t)} accessibilityLabel={`Editar ${t.nome}`} />
+              <View style={{ gap: spacing.sm }}>
+                <Button title="Editar" variant="secondary" onPress={() => iniciarEdicao(t)} accessibilityLabel={`Editar ${t.nome}`} />
+              </View>
             </View>
             <View style={s.divisoes}>
               {separar(t.divisoes).map((d) => (

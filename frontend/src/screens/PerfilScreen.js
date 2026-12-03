@@ -6,7 +6,7 @@ import { ProgressaoModal } from './ProgressaoModal';
 import { dataHora, duracao } from '../utils/datas';
 import { Banner, Card, Chips, ConfirmDialog, DesfoqueVidro, GraficoLinha, GraficoPilha, ScreenHeader, SkeletonCard, Stat, TextField } from '../components';
 import { NUMEROS, TEXTO } from '../limites';
-import { colors, efeitoVidroWeb, estilo, formatarNumero, radius, spacing, trocarEstilo, type } from '../theme';
+import { colors, efeitoVidroWeb, estilo, formatarNumero, radius, sombraVidro, spacing, trocarEstilo, type } from '../theme';
 
 const OBJETIVOS = ['Hipertrofia', 'Emagrecimento', 'Força', 'Condicionamento', 'Saúde'];
 
@@ -151,7 +151,24 @@ export default function PerfilScreen() {
 
   return (
     <View>
-      <ScreenHeader eyebrow="Perfil" title="Meu perfil" />
+      <ScreenHeader
+        eyebrow="Perfil"
+        title="Meu perfil"
+        right={(
+          <View style={s.aparencia}>
+            <Text style={s.aparenciaRotulo}>Tema</Text>
+            <Switch
+              value={estilo === 'vidro'}
+              onValueChange={() => { if (!trocarEstilo()) setMsg({ sucesso: 'Reabra o app para aplicar.' }); }}
+              trackColor={{ false: colors.borderStrong, true: colors.accent }}
+              thumbColor={estilo === 'vidro' ? colors.onAccent : colors.textSecondary}
+              activeThumbColor={colors.onAccent}   // web: o react-native-web usa esta prop para o botão ligado
+              accessibilityLabel="Tema vidro"
+              style={{ transform: [{ scale: 0.8 }] }}
+            />
+          </View>
+        )}
+      />
 
       <Card style={s.cartaoAtleta}>
         <View style={s.avatar}><Text style={s.avatarTexto}>{iniciais}</Text></View>
@@ -220,23 +237,7 @@ export default function PerfilScreen() {
         </View>
       </View>
 
-      <Banner {...msg} />
-
-      <Text style={[type.label, s.secao]}>Aparência</Text>
-      <Card style={s.aparencia}>
-        <View style={{ flex: 1 }}>
-          <Text style={type.title}>Interface vidro</Text>
-          <Text style={type.caption}>Translúcida, com desfoque e cantos discretos.</Text>
-        </View>
-        <Switch
-          value={estilo === 'vidro'}
-          onValueChange={() => { if (!trocarEstilo()) setMsg({ sucesso: 'Interface alterada. Feche e abra o app para aplicar.' }); }}
-          trackColor={{ false: colors.borderStrong, true: colors.accent }}
-          thumbColor={estilo === 'vidro' ? colors.onAccent : colors.textSecondary}
-          activeThumbColor={colors.onAccent}   // web: o react-native-web usa esta prop para o botão ligado
-          accessibilityLabel="Interface vidro"
-        />
-      </Card>
+      <Banner {...msg} aoExpirar={() => setMsg({})} />
 
       <Text style={[type.label, s.secao]}>Evolução corporal</Text>
       {medidas === null ? (
@@ -271,7 +272,7 @@ export default function PerfilScreen() {
       ) : (
         <View style={s.historico}>
           <DesfoqueVidro />
-          <ScrollView style={s.listaRolavel} nestedScrollEnabled>
+          <ScrollView style={s.listaRolavel} contentContainerStyle={s.listaConteudo} nestedScrollEnabled>
           {progressoes.map((p, i) => (
             <Toque
               key={p.id}
@@ -308,7 +309,7 @@ export default function PerfilScreen() {
       ) : (
         <View style={s.historico}>
           <DesfoqueVidro />
-          <ScrollView style={s.listaRolavel} nestedScrollEnabled>
+          <ScrollView style={s.listaRolavel} contentContainerStyle={s.listaConteudo} nestedScrollEnabled>
           {historico.map((h, i) => (
             <View key={h.id} style={[s.itemHistorico, i > 0 && s.separador]}>
               <View style={{ flex: 1 }}>
@@ -351,7 +352,7 @@ export default function PerfilScreen() {
             onSubmitEditing={salvarCampo}
           />
         )}
-        {erroCampo && <Banner erro={erroCampo} />}
+        {erroCampo && <Banner erro={erroCampo} aoExpirar={() => setErroCampo(null)} />}
       </ConfirmDialog>
     </View>
   );
@@ -366,18 +367,20 @@ const s = StyleSheet.create({
   avatarTexto: { fontSize: 20, fontWeight: '800', color: colors.onAccent },
   secao: { marginTop: spacing.lg, marginBottom: spacing.md },
   historico: {
-    ...efeitoVidroWeb, overflow: 'hidden',
+    ...efeitoVidroWeb, ...sombraVidro(2), overflow: 'hidden',
     backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
     paddingHorizontal: spacing.lg,
   },
   // Listas com rolagem interna: cerca de 4 linhas visíveis (~66 px cada); o resto rola dentro do cartão
-  listaRolavel: { maxHeight: 270 },
+  // A barra encosta na borda direita do cartão (margem negativa cancela o respiro lateral do cartão)
+  listaRolavel: { maxHeight: 270, marginRight: -spacing.lg },
+  listaConteudo: { paddingRight: spacing.lg },
   itemHistorico: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
   separador: { borderTopWidth: 1, borderTopColor: colors.border },
   duracao: { alignItems: 'flex-end' },
   duracaoValor: { fontSize: 18, fontWeight: '800', color: colors.accent, fontVariant: ['tabular-nums'] },
   metricas: {
-    ...efeitoVidroWeb, overflow: 'hidden',
+    ...efeitoVidroWeb, ...sombraVidro(2), overflow: 'hidden',
     flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1,
     borderColor: colors.border, paddingVertical: spacing.lg, marginBottom: spacing.md,
   },
@@ -386,7 +389,9 @@ const s = StyleSheet.create({
   editavel: { paddingVertical: 2, borderRadius: radius.sm },
   lapis: { fontSize: 13, color: colors.textMuted },
   dica: { fontSize: 11, color: colors.textMuted, marginTop: 4 },
-  aparencia: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  // Discreto, no alto da tela: rótulo curto e interruptor pequeno
+  aparencia: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: spacing.sm, opacity: 0.7 },
+  aparenciaRotulo: { fontSize: 12, color: colors.textMuted },
   dicaGrafico: { marginTop: spacing.sm },
   divisor: { width: 1, backgroundColor: colors.border },
 });

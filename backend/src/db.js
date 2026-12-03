@@ -125,6 +125,19 @@ if (!colunas.includes('descanso_series_seg'))
 if (!colunas.includes('descanso_exercicio_seg'))
   db.exec('ALTER TABLE treino_exercicios ADD COLUMN descanso_exercicio_seg INTEGER NOT NULL DEFAULT 90');
 
+// Migração: só um tipo de treino fica ativo por vez (índice único parcial garante). Bancos antigos ativam o tipo
+// do último treino concluído; sem histórico, o primeiro tipo que já tem treino.
+const colunasTipos = db.prepare('PRAGMA table_info(tipos_treino)').all().map((c) => c.name);
+if (!colunasTipos.includes('ativo')) db.exec('ALTER TABLE tipos_treino ADD COLUMN ativo INTEGER NOT NULL DEFAULT 0');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_tipo_ativo_unico ON tipos_treino(ativo) WHERE ativo = 1');
+if (!db.prepare('SELECT 1 FROM tipos_treino WHERE ativo = 1').get()) {
+  const alvo = db.prepare(`SELECT t.tipo_id AS id FROM sessoes_treino s JOIN treinos t ON t.id = s.treino_id
+                           WHERE s.finalizado_em IS NOT NULL ORDER BY s.finalizado_em DESC, s.id DESC LIMIT 1`).get()
+    ?? db.prepare('SELECT tipo_id AS id FROM treinos ORDER BY tipo_id LIMIT 1').get()
+    ?? db.prepare('SELECT id FROM tipos_treino ORDER BY id LIMIT 1').get();
+  if (alvo) db.prepare('UPDATE tipos_treino SET ativo = 1 WHERE id = ?').run(alvo.id);
+}
+
 // Migração: bancos criados antes da composição corporal ganham a coluna de % de gordura
 const colunasPerfil = db.prepare('PRAGMA table_info(perfil)').all().map((c) => c.name);
 if (!colunasPerfil.includes('percentual_gordura'))
@@ -159,6 +172,7 @@ if (vazio) transacao(() => {
   tipo.run('Full Body', 'Corpo inteiro em uma única sessão', 'A');
   const ab = tipo.run('AB', 'A: superiores / B: inferiores', 'A,B').lastInsertRowid;
   tipo.run('ABC', 'A: peito e tríceps / B: costas e bíceps / C: pernas e ombros', 'A,B,C');
+  db.prepare('UPDATE tipos_treino SET ativo = 1 WHERE id = ?').run(ab);   // o treino de exemplo é do AB
 
   const exercicios = [
     ['Supino reto', 'Peito'], ['Supino inclinado com halteres', 'Peito'], ['Crucifixo', 'Peito'],

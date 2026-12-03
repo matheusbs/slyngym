@@ -24,6 +24,8 @@ function useConfiguracaoWeb() {
     document.body.style.backgroundColor = colors.bg;
     const estilo = document.createElement('style');
     estilo.textContent = `
+      /* Barras de rolagem finas e discretas (sem setas nem trilho grosso), em todas as listas */
+      * { scrollbar-width: thin; scrollbar-color: ${colors.borderStrong} transparent; }
       :focus-visible { outline: 3px solid ${colors.focus}; outline-offset: 2px; }
       input:focus-visible, textarea:focus-visible { outline: none; }
       @media (prefers-reduced-motion: reduce) {

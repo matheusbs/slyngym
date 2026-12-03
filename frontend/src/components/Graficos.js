@@ -1,7 +1,7 @@
 // Gráficos simples feitos só com Views (sem biblioteca de gráficos): linha e barras empilhadas.
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, efeitoVidroWeb, formatarNumero, radius, spacing } from '../theme';
+import { colors, efeitoVidroWeb, formatarNumero, radius, sombraVidro, spacing } from '../theme';
 
 const ALTURA = 140;
 const MARGEM = 18;
@@ -97,6 +97,7 @@ export function GraficoPilha({ dados, legenda, unidade = 'kg', descricao }) {
 const s = StyleSheet.create({
   caixa: {
     ...efeitoVidroWeb,
+    ...sombraVidro(2),
     backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
     padding: spacing.md,
   },

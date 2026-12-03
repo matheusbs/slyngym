@@ -55,7 +55,7 @@ export function ProgressaoModal({ exercicio, onClose }) {
       <Text style={type.caption}>Progressão de cargas</Text>
 
       <ScrollView style={s.rolagem} showsVerticalScrollIndicator={false}>
-        {erro && <Banner erro={erro} />}
+        {erro && <Banner erro={erro} aoExpirar={() => setErro(null)} />}
         {!dados && !erro && <SkeletonCard linhas={3} />}
 
         {dados && !r && (

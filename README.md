@@ -107,6 +107,16 @@ Você informa o **% de gordura**; o app calcula o restante (nada disso é gravad
 
 Os limites ficam em `backend/src/validacao.js` (`TEXTO`, `NUMEROS`) e são espelhados em `frontend/src/limites.js`. A tela impede digitar além do tamanho (`maxLength`) e a API valida de novo.
 
+### Treinos e tipos de treino
+Todo treino pertence a um **tipo** e ocupa uma das **sessões** (divisões A, B, C...) desse tipo. Ao criar um treino, escolhe-se o tipo e então a sessão, entre as divisões que o tipo define (Full Body tem 1, AB tem 2, ABC tem 3). A API valida: tipo e divisão obrigatórios, a divisão precisa existir no tipo (400) cada divisão tem um só treino (409) e as sessões são cadastradas em ordem (A, depois B, depois C: 409 se pular). No formulário só a próxima sessão da sequência fica disponível (as outras aparecem apagadas), e uma divisão que já tem treino não pode ser removida do tipo.
+
+### Tipo ativo e exclusão de grupo
+- **Um tipo ativo por vez** (coluna `ativo` em `tipos_treino`, com índice único parcial). Na aba **Treinos**, cada grupo (tipo) tem um interruptor discreto **Ativo**, que ao ligar troca o tipo ativo (`PUT /api/tipos-treino/:id/ativar`). Só o tipo ativo recebe treinos novos (409 nos outros) e só os treinos dele aparecem em **Treinar** e entram na recomendação do treino do dia.
+- **Excluir grupo**: na aba **Treinos**, cada grupo (tipo) tem o botão **Excluir grupo**, que apaga de uma vez o grupo e todos os treinos dele (`DELETE /api/tipos-treino/:id/grupo`), com confirmação. Isso apaga também exercícios, cargas e histórico desses treinos e o próprio tipo; se era o ativo, o primeiro que sobrar assume. Recusa (409) se houver treino do grupo em andamento.
+
+### Popular o banco com uma simulação
+Na pasta `backend`, `npm run popular` guarda uma cópia do banco (`academia.backup-AAAA-MM-DD-HHMMSS.db`), apaga tudo e recria: perfil, 13 medidas corporais (12 semanas), 30 exercícios, 3 tipos (AB ativo), 6 treinos e 8 semanas de treinos feitos do AB, com as cargas subindo em degraus. A simulação é repetível (mesma semente), com datas relativas a hoje.
+
 ### Duração do treino
 Ao editar um treino (aba Treinos) aparece a **duração média** dos treinos concluídos (`duracao_media_min` em `GET /api/treinos/:id`). Sem nenhum concluído, mostra uma **estimativa** pelas séries e descansos.
 
@@ -151,11 +161,10 @@ A navegação usa **Expo Router** (rotas por arquivo): cada arquivo em `frontend
 
 ### Duas interfaces: Clássica e Vidro
 
-No **Perfil**, a seção **Aparência** tem um interruptor (toggle) **Interface vidro**: desligado é a interface Clássica, ligado é a Vidro.
+A interface **Vidro** é a padrão. No alto da tela **Perfil** há um interruptor discreto, **Tema**: desligado volta para a Clássica.
 
-
-- **Clássica** (padrão): cores sólidas e cantos arredondados.
-- **Vidro** (glassmorphism): superfícies translúcidas com desfoque sobre um fundo de manchas de cor, cantos pequenos (2 a 8 px) e acento azul-claro.
+- **Vidro** (padrão, glassmorphism): superfícies translúcidas com desfoque sobre um fundo de manchas de cor, cantos pequenos (2 a 8 px) e acento azul-claro e sombras suaves.
+- **Clássica**: cores sólidas e cantos arredondados.
 
 A escolha fica guardada no aparelho (`localStorage` na web, `expo-sqlite/kv-store` no celular) e vale quando o app abre: ao mexer no interruptor, na web a página recarrega sozinha; no celular em desenvolvimento o app recarrega, e num app instalado é preciso fechar e abrir de novo. O tema é montado uma vez ao abrir, por isso a troca recarrega. As duas interfaces seguem o esquema claro/escuro do sistema.
 

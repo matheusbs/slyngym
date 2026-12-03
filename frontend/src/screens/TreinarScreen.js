@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
 import { Badge, Banner, Button, Card, ConfirmDialog, EmptyState, ScreenHeader, SkeletonCard } from '../components';
-import { colors, radius, spacing, type } from '../theme';
+import { colors, radius, sombraVidro, spacing, type } from '../theme';
 import { dia, hora, quando } from '../utils/datas';
 
 export default function TreinarScreen({ aviso, onIniciar, onContinuar, onIrParaTreinos }) {
@@ -60,7 +60,7 @@ export default function TreinarScreen({ aviso, onIniciar, onContinuar, onIrParaT
   return (
     <View>
       {cabecalho}
-      <Banner sucesso={aviso} erro={erro} />
+      <Banner sucesso={aviso} erro={erro} aoExpirar={() => setErro(null)} />
 
       {treinos.length === 0 && (
         <EmptyState
@@ -145,7 +145,7 @@ export default function TreinarScreen({ aviso, onIniciar, onContinuar, onIrParaT
       {historico.length > 0 && (
         <>
           <Text style={[type.label, s.secao]}>Histórico recente</Text>
-          <ScrollView style={[s.historico, s.historicoRolavel]} nestedScrollEnabled showsVerticalScrollIndicator>
+          <ScrollView style={[s.historico, s.historicoRolavel]} contentContainerStyle={s.listaConteudo} nestedScrollEnabled>
             {historico.map((h, i) => (
               <View key={h.id} style={[s.itemHistorico, i > 0 && s.separador]}>
                 <Text style={[type.body, { flex: 1 }]} numberOfLines={1}>{h.treino_nome}</Text>
@@ -180,7 +180,8 @@ const s = StyleSheet.create({
     backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
     paddingHorizontal: spacing.lg,
   },
-  historicoRolavel: { maxHeight: 270 },
+  listaConteudo: { paddingRight: spacing.sm },
+  historicoRolavel: { maxHeight: 270, ...sombraVidro(2) },
   itemHistorico: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
   separador: { borderTopWidth: 1, borderTopColor: colors.border },
 });

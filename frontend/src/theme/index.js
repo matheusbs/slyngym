@@ -10,9 +10,9 @@ import { gravarPreferencia, lerPreferencia, recarregarApp } from './preferencias
 // com o app aberto vale a partir da próxima abertura.
 export const esquema = Appearance.getColorScheme() === 'light' ? 'light' : 'dark';
 
-// Estilo da interface: 'classico' (padrão) ou 'vidro' (glassmorphism: translúcido, cantos pequenos).
+// Estilo da interface: 'vidro' (padrão: glassmorphism, translúcido, cantos pequenos) ou 'classico'.
 // Escolhido no Perfil e guardado no aparelho; vale quando o app abre (o botão recarrega o app).
-export const estilo = lerPreferencia('slyngym:estilo') === 'vidro' ? 'vidro' : 'classico';
+export const estilo = lerPreferencia('slyngym:estilo') === 'classico' ? 'classico' : 'vidro';
 export const vidro = estilo === 'vidro';
 export const trocarEstilo = () => {
   gravarPreferencia('slyngym:estilo', vidro ? 'classico' : 'vidro');
@@ -64,6 +64,22 @@ export const elevacao = (n) => Platform.select({
   ios: { shadowColor: '#000', shadowOpacity: 0.1 + n * 0.04, shadowRadius: n * 3, shadowOffset: { width: 0, height: n } },
   default: { boxShadow: `0 ${n}px ${n * 3}px rgba(0, 0, 0, ${0.14 + n * 0.04})` },
 });
+
+// Sombra do estilo vidro (no clássico não existe: devolve objeto vazio). Camadas suaves dão profundidade ao vidro;
+// na web há ainda um brilho de 1 px no topo (luz batendo na borda). `n` = nível (1 controles, 2 painéis, 4 diálogos).
+export const sombraVidro = (n = 2) => {
+  if (!vidro) return {};
+  const escuro = esquema === 'dark';
+  const cor = escuro ? '0, 0, 0' : '40, 30, 90';
+  const forca = escuro ? 0.28 : 0.16;
+  return Platform.select({
+    android: { elevation: n * 2 },
+    ios: { shadowColor: `rgb(${cor})`, shadowOpacity: forca + n * 0.03, shadowRadius: n * 5, shadowOffset: { width: 0, height: n * 2 } },
+    default: {
+      boxShadow: `0 ${n * 2}px ${n * 8}px rgba(${cor}, ${forca + n * 0.03}), 0 1px 2px rgba(${cor}, ${forca}), inset 0 1px 0 rgba(255, 255, 255, ${escuro ? 0.12 : 0.55})`,
+    },
+  });
+};
 
 const nums = { fontVariant: ['tabular-nums'] };
 const f = fonts.regular;

@@ -45,6 +45,8 @@ export const api = {
   criarTipo: (dados) => req('/tipos-treino', { metodo: 'POST', corpo: dados }),
   atualizarTipo: (id, dados) => req(`/tipos-treino/${id}`, { metodo: 'PUT', corpo: dados }),
   removerTipo: (id) => req(`/tipos-treino/${id}`, { metodo: 'DELETE' }),
+  ativarTipo: (id) => req(`/tipos-treino/${id}/ativar`, { metodo: 'PUT' }),
+  excluirGrupo: (id) => req(`/tipos-treino/${id}/grupo`, { metodo: 'DELETE' }),
 
   // Exercícios
   exercicios: () => req('/exercicios'),

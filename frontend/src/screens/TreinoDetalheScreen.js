@@ -202,7 +202,7 @@ function ItemExercicioBase({ item, indice, onMudou, planejando, emSessao, series
       {!planejando && <Text style={s.descansoResumo}>
         ⏱  {formatarDescanso(descSerie)} entre séries  ·  {formatarDescanso(descExerc)} entre exercícios
       </Text>}
-      {!aberto && <Banner erro={erro} sucesso={sucesso} />}
+      {!aberto && <Banner erro={erro} sucesso={sucesso} aoExpirar={() => { setErro(null); setSucesso(null); }} />}
 
       {planejando && (
         <View style={s.rodapePlano}>
@@ -232,7 +232,7 @@ function ItemExercicioBase({ item, indice, onMudou, planejando, emSessao, series
             <>
             <View style={{ height: spacing.lg }} />
             <TextField label="Observação (vai junto no próximo ajuste de carga)" value={obs} onChangeText={setObs} maxLength={TEXTO.observacao} placeholder="Ex.: última série falhou na 8ª" />
-            <Banner erro={erro} sucesso={sucesso} />
+            <Banner erro={erro} sucesso={sucesso} aoExpirar={() => { setErro(null); setSucesso(null); }} />
             <View style={s.historicoTopo}>
               <Text style={type.label}>Histórico</Text>
               {historico.length > 0 && <Text style={type.caption}>{historico.length} registro(s)</Text>}
@@ -335,7 +335,7 @@ function AdicionarExercicio({ treinoId, onAdicionado }) {
         <NumberStepper style={{ flex: 1.3 }} label="Séries" value={series} onChange={setSeries} step={1} min={LIMITES.series.min} max={LIMITES.series.max} inteiro />
         <NumberStepper style={{ flex: 1.3 }} label="Repetições" value={reps} onChange={setReps} step={1} min={LIMITES.repeticoes.min} max={LIMITES.repeticoes.max} inteiro />
       </View>
-      <Banner erro={erro} />
+      <Banner erro={erro} aoExpirar={() => setErro(null)} />
       <Button title="Adicionar ao treino" size="lg" full onPress={adicionar} disabled={!exercicioId} />
     </Card>
   );
@@ -470,7 +470,7 @@ export default function TreinoDetalheScreen({
         </View>
       )}
 
-      {sessao && <Banner erro={erroSerie} />}
+      {sessao && <Banner erro={erroSerie} aoExpirar={() => setErroSerie(null)} />}
 
       {adicionando && <AdicionarExercicio treinoId={treinoId} onAdicionado={carregar} />}
 

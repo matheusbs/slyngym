@@ -1,6 +1,6 @@
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { useResponsivo } from '../hooks/useResponsivo';
-import { colors, elevacao, radius, spacing } from '../theme';
+import { colors, elevacao, radius, sombraVidro, spacing } from '../theme';
 import { Toque } from './Toque';
 
 // Botão de ação flutuante (FAB) da tela. Android: FAB estendido do Material 3 (cantos de 16dp);
@@ -31,6 +31,7 @@ const s = StyleSheet.create({
     borderRadius: Platform.OS === 'android' ? 16 : radius.pill,
     backgroundColor: colors.accent,
     ...elevacao(3),
+    ...sombraVidro(3),
   },
   hover: { backgroundColor: colors.accentHover },
   icone: { fontSize: 22, lineHeight: 24, fontWeight: '600', color: colors.onAccent },
