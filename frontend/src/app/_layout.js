@@ -9,9 +9,12 @@ import * as SystemUI from 'expo-system-ui';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { definirAoGravar } from '../api';
 import { criarClienteCache, invalidarTudo } from '../cache';
-import { CronometroDescanso, FundoVidro } from '../components';
+import { CronometroDescanso, FaixaConexao, FundoVidro } from '../components';
+import { OfflineProvider } from '../offline/OfflineContext';
+import { CHAVE_CACHE, persistirCache, restaurarCache } from '../offline/persistirCache';
 import { AppProvider, useApp } from '../state/AppContext';
 import { colors, esquema, fundoTela } from '../theme';
+import { gravarPreferencia, lerPreferencia } from '../theme/preferencias';
 
 // Tema da navegação: no estilo vidro o fundo das telas é transparente, então o fundo padrão da
 // biblioteca (cinza claro) também precisa ser transparente para o FundoVidro aparecer
@@ -47,8 +50,14 @@ function DescansoGlobal() {
 
 export default function RootLayout() {
   useConfiguracaoWeb();
-  // Cache das leituras: toda gravação na API marca os dados guardados como velhos (as telas se atualizam ao voltar ao foco)
-  const [cache] = useState(criarClienteCache);
+  // Cache das leituras: toda gravação na API marca os dados guardados como velhos (as telas se atualizam ao voltar ao foco).
+  // Ele também fica no aparelho: ao abrir (mesmo sem conexão) já vem com o que foi visto da última vez.
+  const [cache] = useState(() => {
+    const novo = criarClienteCache();
+    restaurarCache(novo, lerPreferencia(CHAVE_CACHE));
+    return novo;
+  });
+  useEffect(() => persistirCache(cache, (texto) => gravarPreferencia(CHAVE_CACHE, texto)), [cache]);
   useEffect(() => {
     definirAoGravar(() => invalidarTudo(cache));
     return () => definirAoGravar(null);
@@ -56,10 +65,12 @@ export default function RootLayout() {
   useEffect(() => { SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {}); }, []);
   return (
     <QueryClientProvider client={cache}>
+    <OfflineProvider>
     <SafeAreaProvider>
       <AppProvider>
         <View style={{ flex: 1, backgroundColor: colors.bg }}>
           <FundoVidro />
+          <FaixaConexao />
           <ThemeProvider value={temaNavegacao}>
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: fundoTela } }} />
           </ThemeProvider>
@@ -68,6 +79,7 @@ export default function RootLayout() {
         <StatusBar style={esquema === 'dark' ? 'light' : 'dark'} />
       </AppProvider>
     </SafeAreaProvider>
+    </OfflineProvider>
     </QueryClientProvider>
   );
 }

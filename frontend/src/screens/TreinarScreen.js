@@ -1,41 +1,30 @@
 // Tela "Treinar": o sistema recomenda o treino do dia (o próximo depois do último concluído)
 // e o aluno inicia com um toque. Também permite escolher outro treino e vê o histórico recente.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
 import { chaves } from '../cache';
 import { Badge, Banner, Button, Card, ConfirmDialog, EmptyState, ScreenHeader, SkeletonCard } from '../components';
 import { useDados } from '../hooks/useDados';
+import { useOffline } from '../offline/OfflineContext';
+import { aplicarPendentes } from '../offline/recomendacao';
+import { novaSessao } from '../offline/sessaoLocal';
 import { colors, radius, sombraVidro, spacing, type } from '../theme';
 import { dia, hora, quando } from '../utils/datas';
 
-export default function TreinarScreen({ aviso, onIniciar, onContinuar, onIrParaTreinos, rodada }) {
-  const { dados, erro: erroCarga, recarregar: carregar } = useDados(chaves.treinar, api.treinar, { rodada });
-  const [erro, setErro] = useState(null);                  // falha numa ação (iniciar, cancelar)
-  const [iniciando, setIniciando] = useState(null);       // id do treino sendo iniciado
+// `sessao` é o treino em andamento, guardado no aparelho (iniciar e cancelar não dependem da rede). Treinos concluídos
+// que ainda esperam envio aparecem no histórico e já contam para a recomendação.
+export default function TreinarScreen({ aviso, sessao: emAndamento, onIniciar, onContinuar, onCancelarSessao, onIrParaTreinos, rodada }) {
+  const { dados: dadosApi, erro: erroCarga, recarregar: carregar } = useDados(chaves.treinar, api.treinar, { rodada });
+  const { sessoesPendentes } = useOffline();
+  const dados = useMemo(() => aplicarPendentes(dadosApi, sessoesPendentes), [dadosApi, sessoesPendentes]);
   const [cancelando, setCancelando] = useState(false);    // diálogo "cancelar treino em andamento"
 
-  async function iniciar(treino) {
-    setIniciando(treino.id);
-    try {
-      const sessao = await api.iniciarSessao(treino.id);
-      onIniciar(sessao);
-    } catch (e) {
-      setErro(e.message);
-      setIniciando(null);
-    }
-  }
+  const iniciar = (treino) => onIniciar(novaSessao(treino));
 
-  async function cancelarAndamento() {
-    try {
-      await api.cancelarSessao(dados.emAndamento.id);
-      setCancelando(false);
-      setErro(null);
-      carregar();
-    } catch (e) {
-      setCancelando(false);
-      setErro(e.message);
-    }
+  function cancelarAndamento() {
+    setCancelando(false);
+    onCancelarSessao();
   }
 
   const cabecalho = (
@@ -47,19 +36,18 @@ export default function TreinarScreen({ aviso, onIniciar, onContinuar, onIrParaT
   );
 
   if (!dados) {
-    const falha = erro ?? erroCarga;
-    return falha
-      ? <View>{cabecalho}<EmptyState title="Não foi possível carregar" message={falha} actionLabel="Tentar de novo" onAction={() => { setErro(null); carregar(); }} /></View>
+    return erroCarga
+      ? <View>{cabecalho}<EmptyState title="Não foi possível carregar" message={erroCarga} actionLabel="Tentar de novo" onAction={carregar} /></View>
       : <View>{cabecalho}<SkeletonCard linhas={4} /><SkeletonCard linhas={2} /></View>;
   }
 
-  const { recomendado, motivo, ultimo, emAndamento, historico, treinos } = dados;
+  const { recomendado, motivo, ultimo, historico, treinos } = dados;
   const outros = treinos.filter((t) => t.id !== recomendado?.id);
 
   return (
     <View>
       {cabecalho}
-      <Banner sucesso={aviso} erro={erro} aoExpirar={() => setErro(null)} />
+      <Banner sucesso={aviso} />
 
       {treinos.length === 0 && (
         <EmptyState
@@ -105,7 +93,6 @@ export default function TreinarScreen({ aviso, onIniciar, onContinuar, onIrParaT
             icon="▶"
             size="lg"
             full
-            loading={iniciando === recomendado.id}
             disabled={recomendado.total_exercicios === 0}
             style={{ marginTop: spacing.lg }}
             onPress={() => iniciar(recomendado)}
@@ -148,7 +135,7 @@ export default function TreinarScreen({ aviso, onIniciar, onContinuar, onIrParaT
             {historico.map((h, i) => (
               <View key={h.id} style={[s.itemHistorico, i > 0 && s.separador]}>
                 <Text style={[type.body, { flex: 1 }]} numberOfLines={1}>{h.treino_nome}</Text>
-                <Text style={type.caption}>{dia(h.finalizado_em)}</Text>
+                <Text style={type.caption}>{h.pendente ? 'aguardando envio · ' : ''}{dia(h.finalizado_em)}</Text>
               </View>
             ))}
           </ScrollView>

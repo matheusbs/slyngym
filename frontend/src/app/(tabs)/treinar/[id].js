@@ -9,7 +9,7 @@ export default function TreinarTreinoRota() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const tela = useTela();
-  const { sessao, iniciarDescanso, encerrarSessao } = useApp();
+  const { sessao, atualizarSessao, iniciarDescanso, encerrarSessao } = useApp();
   const treinoId = Number(id);
   return (
     <ScreenContainer tela={tela} titulo="Treino em andamento">
@@ -20,8 +20,11 @@ export default function TreinarTreinoRota() {
         onVoltar={() => voltar(router, '/treinar')}
         definirAcao={tela.definirAcao}
         sessao={sessao && sessao.treino_id === treinoId ? sessao : null}
+        onSessaoMudou={atualizarSessao}
         iniciarDescanso={iniciarDescanso}
-        onConcluida={() => encerrarSessao('Treino concluído! Bom trabalho. O próximo já está recomendado abaixo.')}
+        onConcluida={(naFila) => encerrarSessao(naFila
+          ? 'Treino concluído e guardado no aparelho. Ele será enviado quando houver conexão.'
+          : 'Treino concluído! Bom trabalho. O próximo já está recomendado abaixo.')}
         onCancelada={() => encerrarSessao()}
       />
     </ScreenContainer>

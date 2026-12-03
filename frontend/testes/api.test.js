@@ -80,6 +80,25 @@ describe('cliente da API', () => {
     await assert.rejects(() => api.perfil(), { message: 'O servidor demorou demais para responder' });
   });
 
+  test('os erros dizem se nem chegaram ao servidor (rede) ou qual foi o status: a fila offline decide por isso', async () => {
+    globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+    await assert.rejects(() => api.perfil(), { rede: true, status: null });
+    globalThis.fetch = async () => { throw Object.assign(new Error('abortado'), { name: 'AbortError' }); };
+    await assert.rejects(() => api.perfil(), { rede: true });
+    responder(404, { erro: 'Treino não encontrado' });
+    await assert.rejects(() => api.perfil(), { rede: false, status: 404, message: 'Treino não encontrado' });
+    responder(503, null, { json: false });
+    await assert.rejects(() => api.perfil(), { rede: false, status: 503 });
+  });
+
+  test('importarSessao envia o treino concluído offline para /sessoes/importar', async () => {
+    const chamadas = responder(201, { id: 9 });
+    await api.importarSessao({ origem_id: 'local-abc12345', treino_id: 1, series: [] });
+    assert.equal(chamadas[0].method, 'POST');
+    assert.equal(chamadas[0].url, 'http://localhost:3001/api/sessoes/importar');
+    assert.equal(JSON.parse(chamadas[0].body).origem_id, 'local-abc12345');
+  });
+
   test('a chamada leva um sinal de cancelamento (o tempo limite aborta a requisição)', async () => {
     const chamadas = responder(200, {});
     await api.perfil();

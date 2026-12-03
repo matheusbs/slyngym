@@ -1,6 +1,7 @@
 // Tela de um treino. Duas formas de uso (prop `modo`):
 //   'planejar' (aba Treinos): monta o treino: renomear, adicionar/remover/reordenar exercícios, séries, reps e descansos.
-//   'executar' (aba Treinar): treino em andamento, com séries, carga e cronômetros.
+//   'executar' (aba Treinar): treino em andamento, com séries, carga e cronômetros. O treino em andamento fica no aparelho
+//   (offline/sessaoLocal.js): marcar série não usa a rede, e ao concluir ele segue para a API (ou para a fila, sem conexão).
 // Os pedaços ficam em ./treino: ItemExercicio (um exercício), ChipsSeries, HistoricoCargas, AdicionarExercicio...
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -11,6 +12,8 @@ import { Banner, Button, ConfirmDialog, EmptyState, ScreenHeader, SkeletonCard, 
 import { useConfirmacao } from '../hooks/useConfirmacao';
 import { useDados } from '../hooks/useDados';
 import { useResponsivo } from '../hooks/useResponsivo';
+import { useOffline } from '../offline/OfflineContext';
+import { desfazerSerieLocal, paraImportacao, podeConcluir, registrarSerieLocal } from '../offline/sessaoLocal';
 import { colors, radius, spacing, type } from '../theme';
 import { ProgressaoModal } from './ProgressaoModal';
 import { AdicionarExercicio } from './treino/AdicionarExercicio';
@@ -21,8 +24,9 @@ import { RenomearTreino } from './treino/RenomearTreino';
 const SEM_SERIES = [];   // referência estável: evita re-render de itens sem séries marcadas
 
 export default function TreinoDetalheScreen({
-  treinoId, onVoltar, voltarRotulo = 'Treinos', modo = 'executar', definirAcao, sessao, iniciarDescanso, onConcluida, onCancelada,
+  treinoId, onVoltar, voltarRotulo = 'Treinos', modo = 'executar', definirAcao, sessao, onSessaoMudou, iniciarDescanso, onConcluida, onCancelada,
 }) {
+  const { enviar } = useOffline();
   const planejando = modo === 'planejar';
   const { colunas } = useResponsivo();
   const { dados: treino, erro: erroCarga, recarregar: carregar } = useDados(chaves.treino(treinoId), () => api.treino(treinoId));
@@ -34,8 +38,16 @@ export default function TreinoDetalheScreen({
 
   // Diálogos de confirmação: concluir e cancelar o treino em andamento, e excluir o treino
   const mostrarErro = (e) => setErro(e.message);
-  const concluir = useConfirmacao(() => api.concluirSessao(sessao.id), { aoSucesso: onConcluida, aoErro: mostrarErro });
-  const cancelar = useConfirmacao(() => api.cancelarSessao(sessao.id), { aoSucesso: onCancelada, aoErro: mostrarErro });
+  const ficouNaFila = useRef(false);   // o treino concluído não chegou à API (sem conexão): ele segue quando a rede voltar
+  const concluir = useConfirmacao(async () => {
+    if (!podeConcluir(sessao)) throw new Error('Marque ao menos uma série antes de concluir (ou cancele o treino)');
+    const { pendente } = await enviar({
+      tipo: 'sessao', origem_id: sessao.origem_id, corpo: paraImportacao(sessao),
+      meta: { treino_nome: sessao.treino_nome, divisao: sessao.divisao, tipo_id: sessao.tipo_id },
+    });
+    ficouNaFila.current = pendente;
+  }, { aoSucesso: () => onConcluida(ficouNaFila.current), aoErro: mostrarErro });
+  const cancelar = useConfirmacao(async () => {}, { aoSucesso: onCancelada, aoErro: mostrarErro });   // só descarta o que está no aparelho
   const excluir = useConfirmacao(() => api.removerTreino(treinoId), { aoSucesso: onVoltar, aoErro: mostrarErro });
 
   // Botão flutuante "+ Adicionar exercício", fixo acima das abas enquanto o formulário está fechado
@@ -49,29 +61,24 @@ export default function TreinoDetalheScreen({
     return () => definirAcao(null);
   }, [pronto, adicionando, sessao, definirAcao, concluir.abrir]);
 
-  // Séries executadas nesta sessão (vêm do servidor) e o registro de uma nova série
-  const [seriesSessao, setSeriesSessao] = useState([]);
+  // Séries marcadas nesta sessão (ficam no aparelho) e o registro de uma nova série
   const [erroSerie, setErroSerie] = useState(null);
-  const sessaoId = sessao?.id;
-  useEffect(() => {
-    if (!sessaoId) return;
-    api.sessao(sessaoId).then((d) => setSeriesSessao(d.series)).catch((e) => setErroSerie(e.message));
-  }, [sessaoId]);
+  const seriesSessao = sessao?.series ?? SEM_SERIES;
   // Séries agrupadas por exercício, uma vez por mudança (e não um filter novo a cada render)
   const seriesPorItem = useMemo(() => {
     const mapa = new Map();
-    for (const x of sessaoId ? seriesSessao : SEM_SERIES) {
+    for (const x of seriesSessao) {
       if (!mapa.has(x.treino_exercicio_id)) mapa.set(x.treino_exercicio_id, []);
       mapa.get(x.treino_exercicio_id).push(x);
     }
     return mapa;
-  }, [seriesSessao, sessaoId]);
+  }, [seriesSessao]);
 
   // Marca a série como feita e inicia o descanso: entre séries, ou entre exercícios na última
   const registrarSerie = useCallback(async ({ item, indice, numero, total, carga, reps, descSerie, descExerc }) => {
     try {
-      setSeriesSessao(await api.registrarSerie(sessao.id, {
-        treino_exercicio_id: item.id, numero, carga_kg: Number(carga) > 0 ? Number(carga) : null, repeticoes: Number(reps),
+      onSessaoMudou(registrarSerieLocal(sessao, {
+        itemId: item.id, total, numero, carga_kg: Number(carga) > 0 ? Number(carga) : null, repeticoes: Number(reps),
       }));
       setErroSerie(null);
       if (numero < total) {
@@ -84,20 +91,18 @@ export default function TreinoDetalheScreen({
       }
     } catch (e) {
       setErroSerie(e.message);
-      // pode ter ficado fora de sincronia com o servidor (ex.: série já registrada): recarrega
-      api.sessao(sessao.id).then((d) => setSeriesSessao(d.series)).catch(() => {});
     }
-  }, [sessao, treino, iniciarDescanso]);
+  }, [sessao, treino, iniciarDescanso, onSessaoMudou]);
 
   const desfazerSerie = useCallback(async (serie) => {
     try {
-      setSeriesSessao(await api.desfazerSerie(sessao.id, serie.id));
+      onSessaoMudou(desfazerSerieLocal(sessao, serie));
       iniciarDescanso(null);
       setErroSerie(null);
     } catch (e) {
       setErroSerie(e.message);
     }
-  }, [sessao, iniciarDescanso]);
+  }, [sessao, iniciarDescanso, onSessaoMudou]);
 
   // Troca o exercício de posição com o vizinho (delta -1 = sobe, +1 = desce) e grava a ordem nova.
   // O ref evita recriar a função (e re-renderizar todos os itens) a cada recarga do treino.

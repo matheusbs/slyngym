@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../api';
 import { LIMITES, NUMEROS } from '../limites';
+import { useOffline } from '../offline/OfflineContext';
+import { dataLocal } from '../offline/sessaoLocal';
 
 const ESPERA_MS = 700;
 
@@ -16,6 +17,7 @@ const CAMPOS = {
 // Ajuste rápido (−/+) de um exercício do treino. Os valores locais respondem na hora e o salvamento
 // é "debounced": só vai para a API quando o usuário para de tocar por um instante. Se a tela for
 // fechada antes disso, o que estiver pendente é gravado na saída (em vez de se perder).
+// A gravação passa pela fila offline: sem conexão ela espera no aparelho e segue quando a rede voltar.
 //   observacao()        -> texto que acompanha o registro de carga
 //   aoCargaRegistrada() -> chamado depois de gravar uma carga
 //   aoSalvar()          -> chamado depois de qualquer gravação (para recarregar o treino)
@@ -30,8 +32,9 @@ export function useSalvamentoRapido(item, { observacao, aoCargaRegistrada, aoSal
   });
   const pendente = useRef({});   // { meta: { coluna: valor }, carga }  (só o que foi mexido)
   const timer = useRef(null);
+  const { enviar } = useOffline();
   const retornos = useRef({});
-  useEffect(() => { retornos.current = { observacao, aoCargaRegistrada, aoSalvar, aoErro }; });
+  useEffect(() => { retornos.current = { observacao, aoCargaRegistrada, aoSalvar, aoErro, enviar }; });
 
   const gravar = useCallback(async () => {
     clearTimeout(timer.current);
@@ -40,9 +43,9 @@ export function useSalvamentoRapido(item, { observacao, aoCargaRegistrada, aoSal
     pendente.current = {};
     const r = retornos.current;
     try {
-      if (meta) await api.atualizarItem(item.id, meta);
+      if (meta) await r.enviar({ tipo: 'item', itemId: item.id, dados: meta });
       if (carga != null) {
-        await api.anotarCarga(item.id, { carga_kg: carga, observacao: r.observacao() });
+        await r.enviar({ tipo: 'carga', itemId: item.id, dados: { carga_kg: carga, observacao: r.observacao(), data: dataLocal() } });
         r.aoCargaRegistrada(carga);
       }
       r.aoErro(null);

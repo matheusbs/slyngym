@@ -8,7 +8,7 @@ import { useApp } from '../../../state/AppContext';
 export default function TreinarRota() {
   const router = useRouter();
   const tela = useTela();
-  const { aviso, iniciarSessao, limparAviso } = useApp();
+  const { sessao, aviso, iniciarSessao, descartarSessao, limparAviso } = useApp();
   // O aviso "Treino concluído" some quando o usuário sai da tela
   useFocusEffect(useCallback(() => () => limparAviso(), [limparAviso]));
   return (
@@ -16,8 +16,10 @@ export default function TreinarRota() {
       <TreinarScreen
         rodada={tela.rodada}
         aviso={aviso}
+        sessao={sessao}
         onIniciar={iniciarSessao}
         onContinuar={iniciarSessao}
+        onCancelarSessao={descartarSessao}
         onIrParaTreinos={() => router.navigate('/treinos')}
       />
     </ScreenContainer>

@@ -18,14 +18,35 @@ Capturas da versão web (interface Vidro) com dados fictícios de exemplo.
 
 ## Publicar o app no GitHub Pages
 
-A pipeline **Deploy GitHub Pages** (`.github/workflows/deploy-pages.yml`) só roda quando disparada à mão:
+A pipeline **Deploy GitHub Pages** (`.github/workflows/deploy-pages.yml`) publica o site de dois jeitos:
+
+- **Automático:** a cada push na `main`, depois que o *Backend CI* e o *Mobile CI* daquele commit terminam **sem falha** (se alguma falhar ou ainda estiver rodando, não publica). A URL da API vem da variável de repositório `API_URL` (Settings → Secrets and variables → Actions → Variables).
+- **Manual:** *Actions → Deploy GitHub Pages → Run workflow*, informando a URL da API.
+
+Primeira vez:
 
 1. Em **Settings → Pages**, escolha *Source: GitHub Actions* (uma vez).
 2. Hospede o backend em outro lugar, com HTTPS (o Pages só serve arquivos estáticos) e libere o endereço do site em `CORS_ORIGIN`.
-3. Em **Actions → Deploy GitHub Pages → Run workflow**, informe a URL da API (ex.: `https://sua-api.exemplo.com/api`).
+3. Crie a variável `API_URL` (ex.: `https://sua-api.exemplo.com/api`, terminando em `/api`) ou rode a pipeline à mão informando a URL. A URL vira parte do JavaScript público: nunca ponha token nela.
 
 A pipeline roda lint e testes, gera o site com `expo export` e publica em `https://USUARIO.github.io/NOME-DO-REPOSITORIO/`.
 O app não tem login: não aponte o site para uma API com dados pessoais.
+
+O site publicado é um **app instalável que funciona sem conexão** (veja a próxima seção).
+
+## Usar offline no celular (PWA)
+
+O site do Pages é um *Progressive Web App*: quem abrir o endereço no celular pode instalá-lo e usá-lo na academia, mesmo sem sinal.
+
+- **Instalar:** no Android (Chrome), menu ⋮ → *Instalar app* / *Adicionar à tela inicial*; no iPhone (Safari), Compartilhar → *Adicionar à Tela de Início*. Abra o app **uma vez com internet** para ele guardar o site e os dados.
+- **O que fica no aparelho:** o site todo (um *service worker* guarda HTML, JavaScript, fontes e ícones) e uma cópia dos dados que a API devolveu (treinos, exercícios, perfil, histórico...). Ao abrir sem conexão, as telas mostram essa cópia e uma faixa avisa "Sem conexão".
+- **Treinar offline:** iniciar o treino, marcar séries (−/+ de carga, repetições e descansos), desfazer, cancelar e concluir funcionam sem rede. O treino em andamento é guardado no aparelho; ao **concluir** ele segue para a API de uma vez (`POST /api/sessoes/importar`). Sem conexão, entra numa **fila de envio**, aparece no histórico como "aguardando envio" e já avança a recomendação do treino do dia.
+- **Sincronização:** ao voltar a rede (ou ao reabrir o app) a fila é enviada em ordem e as telas se atualizam. A API continua sendo a fonte da verdade. Cada treino leva um identificador gerado no aparelho (`origem_id`), então reenviar o mesmo treino nunca duplica o histórico. Se a API recusar algo de vez (por exemplo, o treino foi apagado), a faixa mostra o motivo em vez de tentar para sempre.
+- **O que exige conexão:** criar, editar e excluir exercícios, treinos e tipos, salvar o perfil, abrir o histórico de cargas de um exercício e ver treinos/gráficos que ainda não foram abertos com internet. Essas telas mostram o erro normal.
+- **Conflitos:** vale a gravação que chegar por último, campo a campo (dois ajustes do mesmo exercício feitos offline viram um só). Séries de um exercício que foi removido do treino enquanto você estava offline são descartadas, e o resto do treino é salvo.
+
+Como funciona: `frontend/scripts/gerar-pwa.mjs` roda depois do `expo export` (a pipeline do Pages já faz isso; localmente use `npm run build:web`) e cria `manifest.webmanifest` e `sw.js` dentro de `dist/`. O cache das leituras fica em `localStorage` (`src/offline/persistirCache.js`), a fila em `src/offline/fila.js` e o treino em andamento em `src/offline/sessaoLocal.js`. O service worker só atende o endereço do próprio site; a API nunca passa por ele.
+Para testar: gere o site (`npm run build:web`), sirva a pasta `dist/` com um servidor local e abra em `http://localhost`; depois derrube a API (ou use o modo offline do DevTools) e recarregue.
 
 ## Como rodar
 
@@ -81,11 +102,11 @@ O app tem cinco abas, na barra inferior:
 
 - **Recomendação:** o servidor recomenda o treino que vem depois do último concluído, dentro do mesmo tipo
   (no AB: A → B → A → ...). Sem histórico, começa pelo primeiro treino. É possível escolher outro treino.
-- **Treino em andamento:** só existe um por vez. Ele sobrevive à troca de aba e ao recarregar a página.
+- **Treino em andamento:** só existe um por vez. Ele fica guardado no aparelho (sobrevive à troca de aba, ao recarregar a página e à falta de conexão) e só vai para a API ao ser concluído.
   Pode ser **concluído** (entra no histórico) ou **cancelado** (é descartado; as cargas já anotadas ficam).
 - **Séries:** durante o treino, cada exercício mostra uma bolinha por série. Tocar na próxima marca a série
   como feita (e grava carga e repetições do momento); tocar na última marcada desfaz. Toques repetidos
-  em sequência são ignorados até a resposta do servidor chegar (e a API também recusa a série duplicada).
+  em sequência são ignorados e o app não conta a mesma série duas vezes. O app aplica as mesmas regras do servidor (não passa do número de séries previstas, só desfaz a última).
 - **Descanso:** ao marcar uma série, um cronômetro regressivo aparece no topo. Entre séries usa o descanso
   entre séries do exercício; na última série do exercício usa o descanso entre exercícios. Tem **+15 s** e
   **Pular**, e no fim vibra (celular) ou toca um bip (web). O descanso fica guardado no aparelho
@@ -158,14 +179,13 @@ Na pasta `backend`, `npm run popular` guarda uma cópia do banco atual (pasta `b
 - A progressão de cargas usa 3 consultas agrupadas no SQLite (antes: 2 por exercício). Medido no banco simulado: 13,8 ms → 2,4 ms.
 - Banco em modo WAL com `busy_timeout` de 5 s: leituras não travam gravações e outro processo gravando não causa "database is locked".
 - Listas que só crescem têm limite: cargas anotadas (`?limite=`, padrão 50, máximo 200) e medidas corporais (365 mais recentes).
-- Ao abrir o app, só `GET /api/sessoes/andamento` (leve) recupera o treino em andamento.
 - As abas não são mais remontadas ao voltar a elas. As leituras da API passam por um **cache (React Query)**: ao trocar de aba, o que foi buscado há menos de 30 s vem do cache, sem nova requisição. Qualquer gravação (POST/PUT/DELETE) marca o cache como velho e a tela busca de novo ao voltar ao foco. Veja `src/cache.js` (chaves e regras) e `src/hooks/useDados.js`.
 
 ### Testes
 
 ```bash
 cd backend  && npm test    # regras dos serviços + API de ponta a ponta + segurança (node:test, sem dependências)
-cd frontend && npm test    # formatação, limites, cliente HTTP, cache e descanso guardado (o fetch é o único dublê)
+cd frontend && npm test    # formatação, limites, cliente HTTP, cache, descanso guardado, fila offline, treino local e geração do PWA (o fetch é o único dublê)
 ```
 
 `recomendar()` e `registrarSerie()` (`backend/src/servicos/sessoes.js`) e as estatísticas têm testes diretos, sem HTTP, sobre um SQLite temporário.
@@ -210,10 +230,11 @@ Lista os últimos 10 treinos concluídos com data e hora, treino executado, dura
 | Componentes | `frontend/src/components/*.js` | Botão, cartão, campos, −/+, `ScreenContainer`, `AdaptiveModal`/`ConfirmDialog`, botão flutuante, cronômetro de descanso. Todos se adaptam à plataforma (ver abaixo) |
 | Hooks | `frontend/src/hooks/*.js` | Lógica reutilizável de estado: `useDados` (leitura da API com cache), `useSalvamentoRapido` (−/+ com debounce), `useConfirmacao` (diálogos), `useAcaoUnica` (ignora toque duplo) |
 | Cache | `frontend/src/cache.js` | Cliente do React Query (30 s de frescor), chaves das consultas e invalidação a cada gravação |
+| Offline | `frontend/src/offline/*.js`, `frontend/scripts/gerar-pwa.mjs` | Cache de leituras guardado no aparelho, fila de envio, treino em andamento local, recomendação local, `OfflineProvider` e a geração do manifesto e do service worker |
 | Utilitários | `frontend/src/utils/*.js` | Formatação de datas (`datas.js`) e de tempos (`tempo.js`) |
 | Tema | `frontend/src/theme/` | Tokens: paletas clara e escura, espaçamentos, raios, tipografia e elevações por plataforma (guia visual em `frontend/DESIGN.md`) |
 | Rotas | `frontend/src/app/` | Expo Router: `(tabs)/` com as cinco abas, uma pilha em `treinar/` e outra em `treinos/` (lista → treino), layout raiz com o cronômetro de descanso |
-| Estado global | `frontend/src/state/AppContext.js` | Treino em andamento, cronômetro de descanso e aviso da tela Treinar |
+| Estado global | `frontend/src/state/AppContext.js` | Treino em andamento (guardado no aparelho), cronômetro de descanso e aviso da tela Treinar |
 | Integração | `frontend/src/api.js` | Único lugar que faz `fetch`; trata erros e JSON |
 | Rotas/API | `backend/src/routes/*.js` | Traduz HTTP: lê a requisição, chama as regras e devolve JSON e status |
 | Serviços | `backend/src/servicos/*.js` | Regras de negócio sem HTTP (recomendação do treino do dia, registro de série) |
@@ -291,6 +312,7 @@ tipos_treino 1 ──< treinos 1 ──< treino_exercicios >── 1 exercicios
 | GET | `/api/sessoes/treinar` | Tudo da aba Treinar: treino recomendado e o motivo, último concluído, treino em andamento, histórico recente e lista de treinos |
 | GET | `/api/sessoes/historico[?limite=10]` | Treinos concluídos, mais recentes primeiro, com `duracao_seg` e `series_feitas` |
 | GET | `/api/sessoes/estatisticas[?semanas=8]` | Treinos por semana, média semanal, tempo médio e volume total do período |
+| POST | `/api/sessoes/importar` | Receber um treino concluído sem conexão (`origem_id`, `treino_id`, `iniciado_em`, `finalizado_em` em `AAAA-MM-DD HH:MM:SS`, `series`). Idempotente: `201` na primeira vez, `200` com a mesma sessão se o `origem_id` já foi importado. Séries de exercícios removidos do treino são descartadas (`descartadas`); `409` se nada aproveitável sobrar |
 | POST | `/api/sessoes` | Iniciar um treino (`{ "treino_id": 2 }`). Só há um em andamento: iniciar outro descarta o anterior |
 | GET | `/api/sessoes/:id` | Sessão com as séries já executadas (`series`) e agrupadas por exercício (`exercicios`), com `volume_kg` e `duracao_seg` |
 | POST | `/api/sessoes/:id/concluir` | Concluir o treino (entra no histórico) |

@@ -7,6 +7,17 @@ const TOKEN = process.env.EXPO_PUBLIC_API_TOKEN || '';
 
 const TEMPO_LIMITE_MS = 10000;
 
+// Erro da API. `rede` = nem chegou ao servidor (sem conexão ou tempo esgotado); `status` = código HTTP quando chegou.
+// A fila offline usa os dois: falha de rede espera e tenta de novo; recusa (4xx) é definitiva.
+export class ErroApi extends Error {
+  constructor(mensagem, { status = null, rede = false } = {}) {
+    super(mensagem);
+    this.name = 'ErroApi';
+    this.status = status;
+    this.rede = rede;
+  }
+}
+
 // fetch com tempo limite e mensagens legíveis no lugar do "Failed to fetch" do navegador
 async function comTimeout(url, opcoes) {
   const controle = new AbortController();
@@ -14,7 +25,7 @@ async function comTimeout(url, opcoes) {
   try {
     return await fetch(url, { ...opcoes, signal: controle.signal });
   } catch (e) {
-    throw new Error(e.name === 'AbortError' ? 'O servidor demorou demais para responder' : 'Não foi possível conectar ao servidor');
+    throw new ErroApi(e.name === 'AbortError' ? 'O servidor demorou demais para responder' : 'Não foi possível conectar ao servidor', { rede: true });
   } finally {
     clearTimeout(timer);
   }
@@ -24,7 +35,7 @@ async function comTimeout(url, opcoes) {
 async function lerResposta(res) {
   if (res.status === 204) return null;                // DELETE bem-sucedido não tem corpo
   const dados = await res.json().catch(() => null);   // resposta que não é JSON (ex.: página de erro de um proxy)
-  if (!res.ok) throw new Error(dados?.erro || `Erro HTTP ${res.status}`);
+  if (!res.ok) throw new ErroApi(dados?.erro || `Erro HTTP ${res.status}`, { status: res.status });
   return dados;
 }
 
@@ -46,7 +57,6 @@ export const api = {
   // Perfil
   perfil: () => req('/perfil'),
   medidasCorporais: () => req('/perfil/medidas'),
-  treinoEmAndamento: () => req('/sessoes/andamento'),
   progressaoPerfil: () => req('/perfil/progressao'),
   salvarPerfil: (dados) => req('/perfil', { metodo: 'PUT', corpo: dados }),
 
@@ -75,16 +85,13 @@ export const api = {
   adicionarExercicio: (treinoId, dados) =>
     req(`/treinos/${treinoId}/exercicios`, { metodo: 'POST', corpo: dados }),
 
-  // Sessões: "treino do dia" recomendado, iniciar, concluir e cancelar
+  // Sessões: "treino do dia" recomendado e histórico. O treino em andamento fica no aparelho (offline/sessaoLocal.js)
+  // e só chega à API ao ser concluído, por importarSessao.
   treinar: () => req('/sessoes/treinar'),
-  iniciarSessao: (treinoId) => req('/sessoes', { metodo: 'POST', corpo: { treino_id: treinoId } }),
-  concluirSessao: (id) => req(`/sessoes/${id}/concluir`, { metodo: 'POST' }),
-  cancelarSessao: (id) => req(`/sessoes/${id}`, { metodo: 'DELETE' }),
   historico: (limite = 10) => req(`/sessoes/historico?limite=${limite}`),
   estatisticas: (semanas = 8) => req(`/sessoes/estatisticas?semanas=${semanas}`),
   sessao: (id) => req(`/sessoes/${id}`),
-  registrarSerie: (sessaoId, dados) => req(`/sessoes/${sessaoId}/series`, { metodo: 'POST', corpo: dados }),
-  desfazerSerie: (sessaoId, serieId) => req(`/sessoes/${sessaoId}/series/${serieId}`, { metodo: 'DELETE' }),
+  importarSessao: (dados) => req('/sessoes/importar', { metodo: 'POST', corpo: dados }),
 
   // Exercício dentro do treino + anotações de carga
   atualizarItem: (id, dados) => req(`/treino-exercicios/${id}`, { metodo: 'PUT', corpo: dados }),

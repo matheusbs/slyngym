@@ -14,3 +14,4 @@ export { Vidro, DesfoqueVidro } from './Vidro';
 export { FundoVidro } from './FundoVidro';
 export { Grade } from './Grade';
 export { GraficoBarras, GraficoLinha, GraficoPilha } from './Graficos';
+export { FaixaConexao } from './FaixaConexao';

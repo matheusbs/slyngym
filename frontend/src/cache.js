@@ -4,11 +4,14 @@
 import { QueryClient } from '@tanstack/react-query';
 
 export const TEMPO_FRESCO_MS = 30_000;
+// Quanto tempo uma leitura sem tela usando continua guardada (e vai para o aparelho: ver offline/persistirCache.js)
+export const GUARDAR_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const criarClienteCache = () => new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: TEMPO_FRESCO_MS,
+      gcTime: typeof window === 'undefined' ? Infinity : GUARDAR_MS,   // (fora do app, ex.: nos testes, um prazo longo seguraria o processo aberto)
       retry: 1,                      // uma nova tentativa; mais que isso esconderia por segundos que o servidor caiu
       retryDelay: 600,
       refetchOnWindowFocus: false,   // quem decide recarregar é a tela, ao ganhar foco
