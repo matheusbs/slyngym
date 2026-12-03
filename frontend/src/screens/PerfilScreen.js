@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { api } from '../api';
 import { Toque } from '../components/Toque';
+import { chaves } from '../cache';
+import { EstatisticasHistorico } from './EstatisticasHistorico';
 import { ProgressaoModal } from './ProgressaoModal';
+import { SessaoModal } from './SessaoModal';
 import { dataCurta, dataHora, duracao } from '../utils/datas';
 import { Banner, Card, Chips, ConfirmDialog, DesfoqueVidro, GraficoLinha, GraficoPilha, ScreenHeader, SkeletonCard, Stat, TextField } from '../components';
-import { useRespostaAtual } from '../hooks/useRespostaAtual';
+import { useDados } from '../hooks/useDados';
 import { NUMEROS, TEXTO } from '../limites';
 import { colors, efeitoVidroWeb, estilo, formatarNumero, radius, sombraVidro, spacing, trocarEstilo, type } from '../theme';
 
@@ -53,44 +56,38 @@ function Grafico({ serie, medidas }) {
 }
 
 export default function PerfilScreen({ rodada }) {
-  const atual = useRespostaAtual();
   const [form, setForm] = useState({ nome: '', idade: '', peso_kg: '', altura_cm: '', percentual_gordura: '', objetivo: '' });
   const [msg, setMsg] = useState({});
-  const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
-  const [medidas, setMedidas] = useState(null);          // evolução corporal (null = carregando)
   const [serie, setSerie] = useState('peso');             // gráfico exibido: peso | imc | composicao
-  const carregarMedidas = useCallback(() => atual('medidas', api.medidasCorporais(), setMedidas, () => setMedidas([])), [atual]);
-  const [progressoes, setProgressoes] = useState(null);   // exercícios com carga registrada (null = carregando)
   const [verProgressao, setVerProgressao] = useState(null);
-  const [historico, setHistorico] = useState(null);   // últimos treinos concluídos (null = carregando)
+  const [verSessao, setVerSessao] = useState(null);       // treino do histórico aberto no detalhe
 
-  // 1) Ao abrir a tela: GET /api/perfil
-  useEffect(() => {
-    atual('perfil', api.perfil(),
-      (p) => {
-        if (p) setForm({
-          nome: p.nome ?? '', objetivo: p.objetivo ?? '',
-          idade: p.idade?.toString() ?? '', peso_kg: p.peso_kg?.toString() ?? '', altura_cm: p.altura_cm?.toString() ?? '',
-          percentual_gordura: p.percentual_gordura?.toString() ?? '',
-        });
-        setCarregando(false);
-      },
-      (e) => { setMsg({ erro: e.message }); setCarregando(false); });
-  }, [rodada, atual]);   // `rodada` sobe ao voltar para a aba: atualiza os dados sem remontar a tela
+  // Cada bloco da tela tem a sua consulta (com cache): voltar para a aba não busca de novo o que ainda está fresco.
+  // GET /api/perfil, /perfil/medidas (evolução corporal), /perfil/progressao (só exercícios com carga) e /sessoes/historico
+  const perfilQ = useDados(chaves.perfil, api.perfil, { rodada });
+  const medidasQ = useDados(chaves.medidas, api.medidasCorporais, { rodada });
+  const progressaoQ = useDados(chaves.progressoes, api.progressaoPerfil, { rodada });
+  const historicoQ = useDados(chaves.historico(30), () => api.historico(30), { rodada });
+  // Em caso de falha cada lista aparece vazia (a falha do perfil vai para o aviso); undefined = ainda carregando
+  const medidas = medidasQ.dados ?? (medidasQ.erro ? [] : undefined);
+  const progressoes = progressaoQ.dados ?? (progressaoQ.erro ? [] : undefined);
+  const historico = historicoQ.dados ?? (historicoQ.erro ? [] : undefined);
+  const carregando = perfilQ.dados === undefined && !perfilQ.erro;
+  const perfil = perfilQ.dados;
+  const carregarMedidas = medidasQ.recarregar;
 
-  // Evolução corporal: GET /api/perfil/medidas
-  useEffect(() => { carregarMedidas(); }, [rodada, carregarMedidas]);
-
-  // Progressão de cargas do usuário: GET /api/perfil/progressao (só exercícios com registro)
-  useEffect(() => {
-    atual('progressao', api.progressaoPerfil(), setProgressoes, () => setProgressoes([]));
-  }, [rodada, atual]);
-
-  // Últimos treinos concluídos: GET /api/sessoes/historico
-  useEffect(() => {
-    atual('historico', api.historico(30), setHistorico, () => setHistorico([]));
-  }, [rodada, atual]);
+  // Quando o perfil chega (ou muda no servidor), preenche o formulário
+  // (ajuste durante a renderização, em vez de um efeito: https://react.dev/learn/you-might-not-need-an-effect)
+  const [perfilVisto, setPerfilVisto] = useState(null);
+  if (perfil && perfil !== perfilVisto) {
+    setPerfilVisto(perfil);
+    setForm({
+      nome: perfil.nome ?? '', objetivo: perfil.objetivo ?? '',
+      idade: perfil.idade?.toString() ?? '', peso_kg: perfil.peso_kg?.toString() ?? '', altura_cm: perfil.altura_cm?.toString() ?? '',
+      percentual_gordura: perfil.percentual_gordura?.toString() ?? '',
+    });
+  }
 
   // Edição pontual: `editando` guarda o campo tocado e o valor digitado; null = diálogo fechado
   const [editando, setEditando] = useState(null);
@@ -240,10 +237,10 @@ export default function PerfilScreen({ rodada }) {
         </View>
       </View>
 
-      <Banner {...msg} aoExpirar={() => setMsg({})} />
+      <Banner {...msg} erro={msg.erro ?? (perfil ? null : perfilQ.erro)} aoExpirar={() => setMsg({})} />
 
       <Text style={[type.label, s.secao]}>Evolução corporal</Text>
-      {medidas === null ? (
+      {medidas === undefined ? (
         <SkeletonCard linhas={3} />
       ) : medidas.length === 0 ? (
         <Card>
@@ -265,7 +262,7 @@ export default function PerfilScreen({ rodada }) {
       )}
 
       <Text style={[type.label, s.secao]}>Progressão de cargas</Text>
-      {progressoes === null ? (
+      {progressoes === undefined ? (
         <SkeletonCard linhas={2} />
       ) : progressoes.length === 0 ? (
         <Card>
@@ -301,8 +298,11 @@ export default function PerfilScreen({ rodada }) {
       )}
       <ProgressaoModal exercicio={verProgressao} onClose={() => setVerProgressao(null)} />
 
+      <Text style={[type.label, s.secao]}>Estatísticas do histórico</Text>
+      <EstatisticasHistorico rodada={rodada} />
+
       <Text style={[type.label, s.secao]}>Histórico de treinos</Text>
-      {historico === null ? (
+      {historico === undefined ? (
         <SkeletonCard linhas={3} />
       ) : historico.length === 0 ? (
         <Card>
@@ -314,7 +314,13 @@ export default function PerfilScreen({ rodada }) {
           <DesfoqueVidro />
           <ScrollView style={s.listaRolavel} contentContainerStyle={s.listaConteudo} nestedScrollEnabled>
           {historico.map((h, i) => (
-            <View key={h.id} style={[s.itemHistorico, i > 0 && s.separador]}>
+            <Toque
+              key={h.id}
+              onPress={() => setVerSessao(h)}
+              accessibilityRole="button"
+              accessibilityLabel={`${h.treino_nome}, ${dataHora(h.iniciado_em)}, ${duracao(h.duracao_seg)}. Ver detalhes`}
+              style={({ pressed }) => [s.itemHistorico, i > 0 && s.separador, pressed && s.pressionado]}
+            >
               <View style={{ flex: 1 }}>
                 <Text style={type.title} numberOfLines={1}>{h.treino_nome}</Text>
                 <Text style={type.caption}>{dataHora(h.iniciado_em)}</Text>
@@ -323,11 +329,13 @@ export default function PerfilScreen({ rodada }) {
                 <Text style={s.duracaoValor}>{duracao(h.duracao_seg)}</Text>
                 {h.series_feitas > 0 && <Text style={type.caption}>{h.series_feitas} séries</Text>}
               </View>
-            </View>
+            </Toque>
           ))}
           </ScrollView>
         </View>
       )}
+
+      <SessaoModal sessao={verSessao} onClose={() => setVerSessao(null)} />
 
       <ConfirmDialog
         visible={!!editando}

@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { api } from '../api';
+import { lerPreferencia, gravarPreferencia } from '../theme/preferencias';
+import { CHAVE_DESCANSO, restaurarDescanso, serializarDescanso } from '../utils/descansoSalvo';
 
 // Estado compartilhado entre as telas: treino em andamento, cronômetro de descanso e o aviso
 // mostrado na tela Treinar. O que é de uma tela só fica no estado dela.
@@ -18,8 +20,10 @@ export function AppProvider({ children }) {
   const router = useRouter();
   // Treino em andamento: { id, treino_id, iniciado_em } (null = nenhum)
   const [sessao, setSessao] = useState(null);
-  // Cronômetro de descanso (fica no topo, visível em qualquer tela): { fim, total, titulo, detalhe }
-  const [descanso, setDescanso] = useState(null);
+  // Cronômetro de descanso (fica no topo, visível em qualquer tela): { fim, total, titulo, detalhe }.
+  // Fica guardado no aparelho: ao recarregar a página, um descanso que ainda não terminou continua.
+  const [descanso, setDescanso] = useState(() => restaurarDescanso(lerPreferencia(CHAVE_DESCANSO)));
+  useEffect(() => { gravarPreferencia(CHAVE_DESCANSO, serializarDescanso(descanso)); }, [descanso]);
   const [aviso, setAviso] = useState(null);
 
   // Ao abrir o app, recupera um treino que já estava em andamento (o estado em memória some ao recarregar)

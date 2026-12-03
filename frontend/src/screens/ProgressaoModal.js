@@ -1,58 +1,18 @@
 // Progressão de cargas de um exercício: resumo, gráfico de barras (carga máxima por dia) e lista por dia.
 // Os dados vêm de GET /api/exercicios/:id/progressao (juntam séries de treinos concluídos e anotações de carga).
-import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
-import { AdaptiveModal, Banner, Button, SkeletonCard, Stat } from '../components';
-import { useRespostaAtual } from '../hooks/useRespostaAtual';
-import { colors, formatarNumero, radius, spacing, type } from '../theme';
+import { chaves } from '../cache';
+import { AdaptiveModal, Banner, Button, GraficoBarras, SkeletonCard, Stat } from '../components';
+import { useDados } from '../hooks/useDados';
+import { colors, formatarNumero, spacing, type } from '../theme';
 import { dataCurta } from '../utils/datas';
 
-const ALTURA_GRAFICO = 120;
 const MAX_BARRAS = 12;
 
-function Grafico({ pontos }) {
-  const recentes = pontos.slice(-MAX_BARRAS);
-  const maximo = Math.max(...recentes.map((p) => p.carga_max_kg));
-  return (
-    <View
-      style={s.grafico}
-      accessible
-      accessibilityLabel={`Gráfico de carga máxima por dia: ${recentes.map((p) => `${dataCurta(p.data)}, ${formatarNumero(p.carga_max_kg)} quilos`).join('; ')}`}
-    >
-      {recentes.map((p, i) => {
-        const ultima = i === recentes.length - 1;
-        return (
-          <View key={p.data} style={s.coluna}>
-            <Text style={s.valorBarra}>{formatarNumero(p.carga_max_kg)}</Text>
-            <View style={s.trilho}>
-              <View style={[s.barra, { height: Math.max(4, (p.carga_max_kg / maximo) * ALTURA_GRAFICO) }, ultima && { backgroundColor: colors.accent }]} />
-            </View>
-            <Text style={s.dataBarra}>{dataCurta(p.data)}</Text>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
 export function ProgressaoModal({ exercicio, onClose }) {
-  const atual = useRespostaAtual();
-  const [resposta, setResposta] = useState(null);   // { id, dados?, erro? } do último exercício carregado
   const exercicioId = exercicio?.id;
-
-  useEffect(() => {
-    if (exercicioId == null) return;
-    // trocar de exercício rápido: só a resposta do último vale
-    atual('progressao', api.progressao(exercicioId),
-      (dados) => setResposta({ id: exercicioId, dados }),
-      (e) => setResposta({ id: exercicioId, erro: e.message }));
-  }, [exercicioId, atual]);
-
-  // resposta de outro exercício (ou nenhuma ainda) = carregando
-  const atualResp = resposta?.id === exercicioId ? resposta : null;
-  const dados = atualResp?.dados ?? null;
-  const erro = atualResp?.erro ?? null;
+  const { dados, erro } = useDados(chaves.progressao(exercicioId), () => api.progressao(exercicioId), { habilitado: exercicioId != null });
 
   const r = dados?.resumo;
   const variacao = r?.variacao_kg ?? 0;
@@ -86,7 +46,12 @@ export function ProgressaoModal({ exercicio, onClose }) {
                 : `${variacao > 0 ? '▲ +' : variacao < 0 ? '▼ ' : ''}${formatarNumero(variacao)} kg${r.variacao_pct != null ? ` (${formatarNumero(r.variacao_pct)}%)` : ''} desde o início · 1RM estimado ${formatarNumero(r.rm_estimado_kg)} kg`}
             </Text>
 
-            <Grafico pontos={dados.pontos} />
+            <View style={{ marginTop: spacing.lg }}>
+              <GraficoBarras
+                dados={dados.pontos.slice(-MAX_BARRAS).map((p) => ({ rotulo: dataCurta(p.data), valor: p.carga_max_kg }))}
+                descricao={`Gráfico de carga máxima por dia: ${dados.pontos.slice(-MAX_BARRAS).map((p) => `${dataCurta(p.data)}, ${formatarNumero(p.carga_max_kg)} quilos`).join('; ')}`}
+              />
+            </View>
             {dados.pontos.length > MAX_BARRAS && <Text style={[type.caption, { fontSize: 11 }]}>Mostrando os últimos {MAX_BARRAS} dias</Text>}
 
             <Text style={[type.label, { marginTop: spacing.lg, marginBottom: spacing.xs }]}>Por dia</Text>
@@ -120,15 +85,6 @@ const s = StyleSheet.create({
   titulo: { fontSize: 22, lineHeight: 28, fontWeight: '500', color: colors.text },
   rolagem: { maxHeight: 440, marginTop: spacing.md },
   resumo: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: spacing.md },
-  grafico: {
-    flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xs, marginTop: spacing.lg,
-    backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: spacing.md,
-  },
-  coluna: { flex: 1, alignItems: 'center', gap: 2 },
-  trilho: { height: ALTURA_GRAFICO, justifyContent: 'flex-end', width: '100%', alignItems: 'center' },
-  barra: { width: '70%', maxWidth: 28, borderRadius: radius.sm, backgroundColor: colors.borderStrong },
-  valorBarra: { fontSize: 10, fontWeight: '700', color: colors.textSecondary },
-  dataBarra: { fontSize: 10, color: colors.textMuted },
   linha: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.sm },
   linhaBorda: { borderTopWidth: 1, borderTopColor: colors.border },
   variacao: { fontSize: 13, fontWeight: '700' },

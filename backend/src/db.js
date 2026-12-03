@@ -58,7 +58,8 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS exercicios (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     nome           TEXT NOT NULL UNIQUE,
-    grupo_muscular TEXT NOT NULL
+    grupo_muscular TEXT NOT NULL,
+    ativo          INTEGER NOT NULL DEFAULT 1   -- 0 = arquivado (exclusão lógica: some do catálogo, o histórico fica)
   );
 
   -- Um treino (ex.: "Treino A - Superiores") pertence a um tipo
@@ -77,6 +78,7 @@ db.exec(`
     series       INTEGER NOT NULL DEFAULT 3,
     repeticoes   INTEGER NOT NULL DEFAULT 10, -- sempre um número inteiro (sem faixas)
     ordem        INTEGER NOT NULL DEFAULT 0,
+    ativo        INTEGER NOT NULL DEFAULT 1,  -- 0 = removido do treino (exclusão lógica: séries e cargas antigas ficam)
     descanso_series_seg    INTEGER NOT NULL DEFAULT 60,  -- descanso entre cada série
     descanso_exercicio_seg INTEGER NOT NULL DEFAULT 90   -- descanso antes do próximo exercício
   );
@@ -128,6 +130,11 @@ if (!colunas.includes('descanso_series_seg'))
   db.exec('ALTER TABLE treino_exercicios ADD COLUMN descanso_series_seg INTEGER NOT NULL DEFAULT 60');
 if (!colunas.includes('descanso_exercicio_seg'))
   db.exec('ALTER TABLE treino_exercicios ADD COLUMN descanso_exercicio_seg INTEGER NOT NULL DEFAULT 90');
+
+// Migração: exclusão lógica. Exercícios do catálogo e itens de treino ganham a coluna `ativo` (1 = em uso)
+if (!colunas.includes('ativo')) db.exec('ALTER TABLE treino_exercicios ADD COLUMN ativo INTEGER NOT NULL DEFAULT 1');
+if (!db.prepare('PRAGMA table_info(exercicios)').all().some((c) => c.name === 'ativo'))
+  db.exec('ALTER TABLE exercicios ADD COLUMN ativo INTEGER NOT NULL DEFAULT 1');
 
 // Migração: só um tipo de treino fica ativo por vez (índice único parcial garante). Bancos antigos ativam o tipo
 // do último treino concluído; sem histórico, o primeiro tipo que já tem treino.

@@ -23,8 +23,10 @@ export function registrarSerie(sessaoId, { treino_exercicio_id, carga_kg, repeti
   const sessao = db.prepare(`${SESSAO} WHERE s.id = ? AND s.finalizado_em IS NULL`).get(sessaoId);
   if (!sessao) throw new ErroHttp(404, 'Treino em andamento não encontrado');
 
-  const item = db.prepare('SELECT id, series FROM treino_exercicios WHERE id = ? AND treino_id = ?')
-    .get(treino_exercicio_id, sessao.treino_id);
+  const itemId = Number(treino_exercicio_id);
+  if (treino_exercicio_id == null || !Number.isInteger(itemId)) throw new ErroHttp(400, 'treino_exercicio_id é obrigatório');
+  const item = db.prepare('SELECT id, series FROM treino_exercicios WHERE id = ? AND treino_id = ? AND ativo = 1')
+    .get(itemId, sessao.treino_id);
   if (!item) throw new ErroHttp(400, 'Esse exercício não faz parte do treino em andamento');
 
   numeroDe(carga_kg, 'carga');

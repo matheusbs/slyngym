@@ -1,29 +1,29 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
+import { chaves } from '../cache';
 import { Toque } from '../components/Toque';
 import { Grade } from '../components/Grade';
 import { useResponsivo } from '../hooks/useResponsivo';
-import { Banner, Button, Card, Chips, EmptyState, FaixaRolavel, ScreenHeader, SkeletonCard, TextField } from '../components';
+import { Banner, Button, Card, Chips, ConfirmDialog, EmptyState, FaixaRolavel, ScreenHeader, SkeletonCard, TextField } from '../components';
 import { TEXTO } from '../limites';
-import { useRespostaAtual } from '../hooks/useRespostaAtual';
+import { useDados } from '../hooks/useDados';
 import { colors, radius, spacing, touch, type } from '../theme';
 
+const SEM_EXERCICIOS = [];   // referência estável enquanto os dados não chegam
+
 export default function ExerciciosScreen({ definirAcao, rodada }) {
-  const atual = useRespostaAtual();
   const { colunas } = useResponsivo();
-  const [exercicios, setExercicios] = useState([]);
+  const { dados, erro: erroCarga, carregando, recarregar: carregar } = useDados(chaves.exercicios, api.exercicios, { rodada });
+  const exercicios = dados ?? SEM_EXERCICIOS;
   const [grupo, setGrupo] = useState('Todos');
   const [busca, setBusca] = useState('');
   const [form, setForm] = useState({ nome: '', grupo_muscular: '' });
   const [msg, setMsg] = useState({});
-  const [carregando, setCarregando] = useState(true);
   const [formAberto, setFormAberto] = useState(false);
-
-  const carregar = useCallback(() => atual('lista', api.exercicios(),
-    (d) => { setExercicios(d); setCarregando(false); },
-    (e) => { setMsg({ erro: e.message }); setCarregando(false); }), [atual]);
-  useEffect(() => { carregar(); }, [rodada, carregar]);   // `rodada` sobe ao voltar para a aba: atualiza sem remontar a tela
+  const [editando, setEditando] = useState(null);   // { id, nome, grupo_muscular } do exercício em edição (null = diálogo fechado)
+  const [erroEdicao, setErroEdicao] = useState(null);
+  const [salvando, setSalvando] = useState(false);
 
   // Botão flutuante "+ Novo exercício", fixo acima das abas enquanto o formulário está fechado
   useEffect(() => {
@@ -49,6 +49,21 @@ export default function ExerciciosScreen({ definirAcao, rodada }) {
       setMsg({ sucesso: 'Exercício cadastrado' });
       carregar();
     } catch (e) { setMsg({ erro: e.message }); }
+  }
+
+  const abrirEdicao = (e) => { setEditando({ id: e.id, nome: e.nome, grupo_muscular: e.grupo_muscular }); setErroEdicao(null); setMsg({}); };
+
+  // PUT /api/exercicios/:id (a API recusa nome vazio, longo demais ou repetido)
+  async function salvarEdicao() {
+    setSalvando(true);
+    try {
+      await api.atualizarExercicio(editando.id, { nome: editando.nome, grupo_muscular: editando.grupo_muscular });
+      setEditando(null);
+      setMsg({ sucesso: 'Exercício atualizado' });
+      carregar();
+    } catch (e) {
+      setErroEdicao(e.message);
+    } finally { setSalvando(false); }
   }
 
   async function remover(id) {
@@ -109,7 +124,7 @@ export default function ExerciciosScreen({ definirAcao, rodada }) {
         </FaixaRolavel>
       </View>
 
-      <Banner {...msg} aoExpirar={() => setMsg({})} />
+      <Banner {...msg} erro={msg.erro ?? erroCarga} aoExpirar={() => setMsg({})} />
 
       {carregando && (<><SkeletonCard linhas={3} /><SkeletonCard linhas={3} /></>)}
       {!carregando && filtrados.length === 0 && (
@@ -134,6 +149,14 @@ export default function ExerciciosScreen({ definirAcao, rodada }) {
               <View key={e.id} style={[s.linha, i > 0 && s.linhaBorda]}>
                 <Text style={[type.body, { flex: 1, fontWeight: '600' }]}>{e.nome}</Text>
                 <Toque
+                  onPress={() => abrirEdicao(e)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Editar ${e.nome}`}
+                  style={({ pressed }) => [s.apagar, pressed && { backgroundColor: colors.accentSoft }]}
+                >
+                  <Text style={s.apagarTexto}>✎</Text>
+                </Toque>
+                <Toque
                   onPress={() => remover(e.id)}
                   accessibilityRole="button"
                   accessibilityLabel={`Excluir ${e.nome}`}
@@ -147,6 +170,32 @@ export default function ExerciciosScreen({ definirAcao, rodada }) {
         </View>
       ))}
       </Grade>
+
+      <ConfirmDialog
+        visible={!!editando}
+        title="Editar exercício"
+        confirmLabel="Salvar"
+        loading={salvando}
+        onConfirm={salvarEdicao}
+        onCancel={() => setEditando(null)}
+      >
+        {editando && (
+          <>
+            <TextField
+              label="Nome" maxLength={TEXTO.nome} value={editando.nome} autoFocus selectTextOnFocus
+              onChangeText={(v) => { setEditando({ ...editando, nome: v }); setErroEdicao(null); }}
+              onSubmitEditing={salvarEdicao}
+            />
+            <TextField
+              label="Grupo muscular" maxLength={TEXTO.grupo} value={editando.grupo_muscular}
+              onChangeText={(v) => { setEditando({ ...editando, grupo_muscular: v }); setErroEdicao(null); }}
+              onSubmitEditing={salvarEdicao}
+            />
+            <Chips opcoes={grupos.map((g) => ({ valor: g, rotulo: g }))} valor={editando.grupo_muscular} onChange={(v) => setEditando({ ...editando, grupo_muscular: v })} />
+            {erroEdicao && <Banner erro={erroEdicao} aoExpirar={() => setErroEdicao(null)} />}
+          </>
+        )}
+      </ConfirmDialog>
     </View>
   );
 }

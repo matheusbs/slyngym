@@ -4,7 +4,8 @@
 import { Router } from 'express';
 import { db, transacao } from '../db.js';
 import { ErroHttp } from '../erros.js';
-import { SERIES, SESSAO, TREINOS } from '../queries.js';
+import { SERIES, SERIES_COM_NOME, SESSAO, TREINOS } from '../queries.js';
+import { estatisticasDoHistorico } from '../servicos/estatisticas.js';
 import { recomendar, registrarSerie } from '../servicos/sessoes.js';
 import { exigirExistente, limiteDe } from '../validacao.js';
 
@@ -53,11 +54,34 @@ router.get('/historico', (req, res) => {
   `).all(limite));
 });
 
-// GET /api/sessoes/:id -> a sessão com as séries já executadas
+// GET /api/sessoes/estatisticas?semanas=8 -> treinos por semana, tempo médio e volume total do período
+router.get('/estatisticas', (req, res) => {
+  res.json(estatisticasDoHistorico(limiteDe(req.query.semanas, 8, 52)));
+});
+
+// GET /api/sessoes/:id -> a sessão com as séries já executadas, também agrupadas por exercício
+// (nome, séries com carga e repetições, volume) para mostrar o detalhe de um treino do histórico
 router.get('/:id', (req, res) => {
   const sessao = buscarSessao(req.params.id);
   if (!sessao) throw new ErroHttp(404, 'Sessão não encontrada');
-  res.json({ ...sessao, series: db.prepare(SERIES).all(req.params.id) });
+  const exercicios = [...Map.groupBy(db.prepare(SERIES_COM_NOME).all(req.params.id), (l) => l.treino_exercicio_id).values()]
+    .map((linhas) => ({
+      treino_exercicio_id: linhas[0].treino_exercicio_id,
+      nome: linhas[0].nome,
+      grupo_muscular: linhas[0].grupo_muscular,
+      series: linhas.map(({ numero, carga_kg, repeticoes }) => ({ numero, carga_kg, repeticoes })),
+      volume_kg: Math.round(linhas.reduce((v, l) => v + (l.carga_kg ?? 0) * (l.repeticoes ?? 0), 0)),
+    }));
+  const { duracao_seg } = db.prepare(`
+    SELECT CAST(ROUND((julianday(finalizado_em) - julianday(iniciado_em)) * 86400) AS INTEGER) AS duracao_seg
+    FROM sessoes_treino WHERE id = ?`).get(req.params.id);
+  res.json({
+    ...sessao,
+    duracao_seg,
+    volume_kg: exercicios.reduce((v, e) => v + e.volume_kg, 0),
+    series: db.prepare(SERIES).all(req.params.id),
+    exercicios,
+  });
 });
 
 // POST /api/sessoes/:id/series { treino_exercicio_id, carga_kg?, repeticoes?, numero? }

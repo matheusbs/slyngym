@@ -4,10 +4,10 @@ import { afterEach, describe, test } from 'node:test';
 // A única dependência externa do cliente HTTP é o fetch: ele é substituído por um dublê.
 delete process.env.EXPO_PUBLIC_API_TOKEN;
 delete process.env.EXPO_PUBLIC_API_URL;
-const { api } = await import('../src/api.js');
+const { api, definirAoGravar } = await import('../src/api.js');
 
 const fetchOriginal = globalThis.fetch;
-afterEach(() => { globalThis.fetch = fetchOriginal; });
+afterEach(() => { globalThis.fetch = fetchOriginal; definirAoGravar(null); });
 
 // Devolve a resposta dada e guarda o que foi enviado em `chamadas`
 function responder(status, corpo, { json = true } = {}) {
@@ -85,5 +85,50 @@ describe('cliente da API', () => {
     await api.perfil();
     assert.ok(chamadas[0].signal instanceof AbortSignal);
     assert.equal(chamadas[0].signal.aborted, false);
+  });
+  test('rotas novas: editar exercício, renomear treino, reordenar e estatísticas', async () => {
+    let chamadas = responder(200, {});
+    await api.atualizarExercicio(7, { nome: 'Supino 30°', grupo_muscular: 'Peito' });
+    assert.equal(chamadas[0].url, 'http://localhost:3001/api/exercicios/7');
+    assert.equal(chamadas[0].method, 'PUT');
+    assert.deepEqual(JSON.parse(chamadas[0].body), { nome: 'Supino 30°', grupo_muscular: 'Peito' });
+
+    chamadas = responder(200, {});
+    await api.renomearTreino(3, 'Superiores pesado');
+    assert.equal(chamadas[0].url, 'http://localhost:3001/api/treinos/3');
+    assert.deepEqual(JSON.parse(chamadas[0].body), { nome: 'Superiores pesado' });
+
+    chamadas = responder(204);
+    assert.equal(await api.reordenarTreino(3, [5, 4, 6]), null);
+    assert.equal(chamadas[0].url, 'http://localhost:3001/api/treinos/3/ordem');
+    assert.deepEqual(JSON.parse(chamadas[0].body), { ids: [5, 4, 6] });
+
+    chamadas = responder(200, {});
+    await api.estatisticas();
+    await api.estatisticas(12);
+    assert.deepEqual(chamadas.map((c) => c.url), [
+      'http://localhost:3001/api/sessoes/estatisticas?semanas=8',
+      'http://localhost:3001/api/sessoes/estatisticas?semanas=12',
+    ]);
+  });
+
+  test('avisa o cache só depois de gravação bem-sucedida (POST/PUT/DELETE), nunca em GET nem em erro', async () => {
+    let avisos = 0;
+    definirAoGravar(() => { avisos++; });
+    responder(200, {});
+    await api.perfil();
+    assert.equal(avisos, 0);
+    await api.salvarPerfil({ nome: 'Ana' });
+    responder(204);
+    await api.removerExercicio(1);
+    responder(201, { id: 1 });
+    await api.criarTipo({ nome: 'X' });
+    assert.equal(avisos, 3);
+
+    responder(409, { erro: 'em uso' });
+    await assert.rejects(api.removerExercicio(1), /em uso/);
+    globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+    await assert.rejects(api.criarTipo({ nome: 'Y' }), /conectar/);
+    assert.equal(avisos, 3);
   });
 });

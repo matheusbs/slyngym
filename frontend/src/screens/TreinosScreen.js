@@ -1,34 +1,35 @@
 // Tela principal (Dashboard): resumo + treinos agrupados por tipo + criação de treino.
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import { api } from '../api';
+import { chaves } from '../cache';
 import { Grade } from '../components/Grade';
 import { useResponsivo } from '../hooks/useResponsivo';
 import {
   Badge, Banner, Button, Card, Chips, ConfirmDialog, EmptyState, ScreenHeader, SkeletonCard, Stat, TextField,
 } from '../components';
 import { TEXTO } from '../limites';
-import { useRespostaAtual } from '../hooks/useRespostaAtual';
+import { useDados } from '../hooks/useDados';
 import { separarDivisoes } from '../utils/divisoes';
 import { colors, radius, spacing, type } from '../theme';
 
+const SEM_DADOS = [];   // referência estável enquanto os dados não chegam
+
 export default function TreinosScreen({ onAbrir, definirAcao, rodada }) {
-  const atual = useRespostaAtual();
   const { colunas } = useResponsivo();
-  const [treinos, setTreinos] = useState([]);
-  const [tipos, setTipos] = useState([]);
+  // Duas consultas em paralelo; a lista de tipos é a mesma (e o mesmo cache) da aba Tipos
+  const treinosQ = useDados(chaves.treinos, api.treinos, { rodada });
+  const tiposQ = useDados(chaves.tipos, api.tipos, { rodada });
+  const treinos = treinosQ.dados ?? SEM_DADOS;
+  const tipos = tiposQ.dados ?? SEM_DADOS;
+  const erroCarga = treinosQ.erro ?? tiposQ.erro;
+  const carregando = treinosQ.carregando || tiposQ.carregando;
+  const carregar = () => Promise.all([treinosQ.recarregar(), tiposQ.recarregar()]);
   const [form, setForm] = useState({ nome: '', tipo_id: null, divisao: null });
   const [msg, setMsg] = useState({});
-  const [carregando, setCarregando] = useState(true);
   const [formAberto, setFormAberto] = useState(false);
   const [excluindo, setExcluindo] = useState(null);   // { id, nome, total } do grupo a excluir
   const [apagando, setApagando] = useState(false);
-
-  // Duas requisições em paralelo com Promise.all
-  const carregar = useCallback(() => atual('lista', Promise.all([api.treinos(), api.tipos()]),
-    ([t, ti]) => { setTreinos(t); setTipos(ti); setCarregando(false); },
-    (e) => { setMsg({ erro: e.message }); setCarregando(false); }), [atual]);
-  useEffect(() => { carregar(); }, [rodada, carregar]);
 
   // Botão flutuante "+ Novo treino", fixo acima das abas enquanto o formulário está fechado
   useEffect(() => {
@@ -169,7 +170,7 @@ export default function TreinosScreen({ onAbrir, definirAcao, rodada }) {
         <Stat label="Tipos" value={carregando ? '–' : tipos.length} style={s.resumoItem} />
       </View>
 
-      <Banner {...msg} aoExpirar={() => setMsg({})} />
+      <Banner {...msg} erro={msg.erro ?? erroCarga} aoExpirar={() => setMsg({})} />
 
       {carregando && (<><SkeletonCard /><SkeletonCard /></>)}
 

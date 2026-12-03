@@ -1,11 +1,14 @@
 // Layout raiz (Expo Router): provedores globais, estilos da web e o cronômetro de descanso, que
 // fica por cima de qualquer tela. As telas ficam em src/screens; aqui só montamos as rotas.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { definirAoGravar } from '../api';
+import { criarClienteCache, invalidarTudo } from '../cache';
 import { CronometroDescanso, FundoVidro } from '../components';
 import { AppProvider, useApp } from '../state/AppContext';
 import { colors, esquema, fundoTela } from '../theme';
@@ -44,8 +47,15 @@ function DescansoGlobal() {
 
 export default function RootLayout() {
   useConfiguracaoWeb();
+  // Cache das leituras: toda gravação na API marca os dados guardados como velhos (as telas se atualizam ao voltar ao foco)
+  const [cache] = useState(criarClienteCache);
+  useEffect(() => {
+    definirAoGravar(() => invalidarTudo(cache));
+    return () => definirAoGravar(null);
+  }, [cache]);
   useEffect(() => { SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {}); }, []);
   return (
+    <QueryClientProvider client={cache}>
     <SafeAreaProvider>
       <AppProvider>
         <View style={{ flex: 1, backgroundColor: colors.bg }}>
@@ -58,5 +68,6 @@ export default function RootLayout() {
         <StatusBar style={esquema === 'dark' ? 'light' : 'dark'} />
       </AppProvider>
     </SafeAreaProvider>
+    </QueryClientProvider>
   );
 }

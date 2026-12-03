@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
+import { chaves } from '../cache';
 import { Badge, Banner, Button, Card, EmptyState, ScreenHeader, SkeletonCard, TextField } from '../components';
 import { TEXTO } from '../limites';
-import { useRespostaAtual } from '../hooks/useRespostaAtual';
+import { useDados } from '../hooks/useDados';
 import { separarDivisoes } from '../utils/divisoes';
 import { colors, radius, spacing, type } from '../theme';
 
@@ -30,20 +31,17 @@ const camposDoTipo = (valores, definir) => (
   </>
 );
 
+const SEM_TIPOS = [];   // referência estável enquanto os dados não chegam
+
 export default function TiposScreen({ definirAcao, rodada }) {
-  const atual = useRespostaAtual();
-  const [tipos, setTipos] = useState([]);
+  const { dados, erro: erroCarga, carregando, recarregar: carregar } = useDados(chaves.tipos, api.tipos, { rodada });
+  const tipos = dados ?? SEM_TIPOS;
   const [form, setForm] = useState({ nome: '', descricao: '', divisoes: '' });
   const [msg, setMsg] = useState({});
-  const [carregando, setCarregando] = useState(true);
   const [formAberto, setFormAberto] = useState(false);
   const [editandoId, setEditandoId] = useState(null);   // id do tipo em edição (null = nenhum)
   const [edicao, setEdicao] = useState({ nome: '', descricao: '', divisoes: '' });
 
-  const carregar = useCallback(() => atual('lista', api.tipos(),
-    (d) => { setTipos(d); setCarregando(false); },
-    (e) => { setMsg({ erro: e.message }); setCarregando(false); }), [atual]);
-  useEffect(() => { carregar(); }, [rodada, carregar]);
 
   // Botão flutuante "+ Novo tipo", fixo acima das abas enquanto o formulário está fechado
   useEffect(() => {
@@ -111,7 +109,7 @@ export default function TiposScreen({ definirAcao, rodada }) {
         </Card>
       )}
 
-      <Banner {...msg} aoExpirar={() => setMsg({})} />
+      <Banner {...msg} erro={msg.erro ?? erroCarga} aoExpirar={() => setMsg({})} />
 
       {carregando && (<><SkeletonCard /><SkeletonCard /></>)}
       {!carregando && tipos.length === 0 && !msg.erro && (

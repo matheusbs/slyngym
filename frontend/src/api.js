@@ -28,12 +28,18 @@ async function lerResposta(res) {
   return dados;
 }
 
+// Avisado a cada gravação bem-sucedida (POST/PUT/DELETE): o cache de dados usa para marcar o que já está velho
+let aoGravar = null;
+export const definirAoGravar = (funcao) => { aoGravar = funcao; };
+
 async function req(caminho, { metodo = 'GET', corpo } = {}) {
-  return lerResposta(await comTimeout(`${BASE_URL}${caminho}`, {
+  const dados = await lerResposta(await comTimeout(`${BASE_URL}${caminho}`, {
     method: metodo,
     headers: { 'Content-Type': 'application/json', ...(TOKEN && { Authorization: `Bearer ${TOKEN}` }) },
     body: corpo ? JSON.stringify(corpo) : undefined,
   }));
+  if (metodo !== 'GET') aoGravar?.();
+  return dados;
 }
 
 export const api = {
@@ -56,12 +62,15 @@ export const api = {
   exercicios: () => req('/exercicios'),
   progressao: (id) => req(`/exercicios/${id}/progressao`),
   criarExercicio: (dados) => req('/exercicios', { metodo: 'POST', corpo: dados }),
+  atualizarExercicio: (id, dados) => req(`/exercicios/${id}`, { metodo: 'PUT', corpo: dados }),
   removerExercicio: (id) => req(`/exercicios/${id}`, { metodo: 'DELETE' }),
 
   // Treinos
   treinos: () => req('/treinos'),
   treino: (id) => req(`/treinos/${id}`),
   criarTreino: (dados) => req('/treinos', { metodo: 'POST', corpo: dados }),
+  renomearTreino: (id, nome) => req(`/treinos/${id}`, { metodo: 'PUT', corpo: { nome } }),
+  reordenarTreino: (id, ids) => req(`/treinos/${id}/ordem`, { metodo: 'PUT', corpo: { ids } }),
   removerTreino: (id) => req(`/treinos/${id}`, { metodo: 'DELETE' }),
   adicionarExercicio: (treinoId, dados) =>
     req(`/treinos/${treinoId}/exercicios`, { metodo: 'POST', corpo: dados }),
@@ -72,6 +81,7 @@ export const api = {
   concluirSessao: (id) => req(`/sessoes/${id}/concluir`, { metodo: 'POST' }),
   cancelarSessao: (id) => req(`/sessoes/${id}`, { metodo: 'DELETE' }),
   historico: (limite = 10) => req(`/sessoes/historico?limite=${limite}`),
+  estatisticas: (semanas = 8) => req(`/sessoes/estatisticas?semanas=${semanas}`),
   sessao: (id) => req(`/sessoes/${id}`),
   registrarSerie: (sessaoId, dados) => req(`/sessoes/${sessaoId}/series`, { metodo: 'POST', corpo: dados }),
   desfazerSerie: (sessaoId, serieId) => req(`/sessoes/${sessaoId}/series/${serieId}`, { metodo: 'DELETE' }),

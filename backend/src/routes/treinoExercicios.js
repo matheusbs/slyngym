@@ -1,8 +1,9 @@
 // Rotas de um exercício dentro de um treino: séries/repetições e anotações de carga
 import { Router } from 'express';
 import { db } from '../db.js';
+import { ErroHttp } from '../erros.js';
 import { ITEM_TREINO } from '../queries.js';
-import { dataPassada, exigirExistente, inteiro, LIMITES, limiteDe, numeroDe, texto } from '../validacao.js';
+import { dataPassada, inteiro, LIMITES, limiteDe, numeroDe, texto } from '../validacao.js';
 
 const router = Router();
 
@@ -20,14 +21,15 @@ router.put('/:id', (req, res) => {
   // Tudo é número inteiro (nada de faixas como "8-12" ou texto como "30s")
   const valores = enviados.map((c) => inteiro(req.body[c], CAMPOS[c].rotulo, CAMPOS[c].min, CAMPOS[c].max));
   const { changes } = db
-    .prepare(`UPDATE treino_exercicios SET ${enviados.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`)
+    .prepare(`UPDATE treino_exercicios SET ${enviados.map((c) => `${c} = ?`).join(', ')} WHERE id = ? AND ativo = 1`)
     .run(...valores, req.params.id);
   if (!changes) return res.status(404).json({ erro: 'Item não encontrado' });
   res.json(db.prepare(ITEM_TREINO).get(req.params.id));
 });
 
+// Remover do treino é exclusão lógica (ativo = 0): as séries e cargas já registradas continuam no histórico
 router.delete('/:id', (req, res) => {
-  const { changes } = db.prepare('DELETE FROM treino_exercicios WHERE id = ?').run(req.params.id);
+  const { changes } = db.prepare('UPDATE treino_exercicios SET ativo = 0 WHERE id = ? AND ativo = 1').run(req.params.id);
   if (!changes) return res.status(404).json({ erro: 'Item não encontrado' });
   res.status(204).end();
 });
@@ -46,7 +48,9 @@ router.get('/:id/cargas', (req, res) => {
 
 // POST /api/treino-exercicios/:id/cargas -> anota a carga de hoje (ou de uma data enviada)
 router.post('/:id/cargas', (req, res) => {
-  exigirExistente('treino_exercicios', req.params.id, 404, 'Item não encontrado');
+  if (!db.prepare('SELECT 1 FROM treino_exercicios WHERE id = ? AND ativo = 1').get(req.params.id)) {
+    throw new ErroHttp(404, 'Item não encontrado');
+  }
   const data = req.body.data == null || req.body.data === '' ? null : dataPassada(req.body.data, 'Data');
   const carga = numeroDe(req.body.carga_kg, 'carga');
   if (carga === null) return res.status(400).json({ erro: 'Carga é obrigatória' });

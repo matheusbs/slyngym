@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { db } from '../db.js';
+import { db, transacao } from '../db.js';
 import { ErroHttp } from '../erros.js';
 import { ITEM_TREINO, TREINOS } from '../queries.js';
 import { exigirExistente, inteiroDe, separarDivisoes, texto } from '../validacao.js';
@@ -47,7 +47,7 @@ router.get('/:id', (req, res) => {
              ORDER BY r.data DESC, r.id DESC LIMIT 1) AS ultima_carga
     FROM treino_exercicios te
     JOIN exercicios e ON e.id = te.exercicio_id
-    WHERE te.treino_id = ?
+    WHERE te.treino_id = ? AND te.ativo = 1
     ORDER BY te.ordem, te.id
   `).all(req.params.id);
 
@@ -83,17 +83,16 @@ router.post('/', (req, res) => {
   res.status(201).json(db.prepare('SELECT * FROM treinos WHERE id = ?').get(lastInsertRowid));
 });
 
+// Edita o treino. Tipo e divisão são opcionais: sem eles o treino só é renomeado e fica onde está.
 router.put('/:id', (req, res) => {
-  const { tipo_id } = req.body;
+  const atual = db.prepare('SELECT tipo_id, divisao FROM treinos WHERE id = ?').get(req.params.id);
+  if (!atual) return res.status(404).json({ erro: 'Treino não encontrado' });
   const nome = texto(req.body.nome, 'nome', true);
-  if (!tipo_id) return res.status(400).json({ erro: 'Nome e tipo são obrigatórios' });
-  const divisao = texto(req.body.divisao, 'divisoes');
+  const tipo_id = req.body.tipo_id ?? atual.tipo_id;
+  const divisao = req.body.divisao === undefined ? atual.divisao : texto(req.body.divisao, 'divisoes');
   exigirTipo(tipo_id);
   validarDivisao(tipo_id, divisao, Number(req.params.id));
-  const { changes } = db
-    .prepare('UPDATE treinos SET nome = ?, tipo_id = ?, divisao = ? WHERE id = ?')
-    .run(nome, tipo_id, divisao, req.params.id);
-  if (!changes) return res.status(404).json({ erro: 'Treino não encontrado' });
+  db.prepare('UPDATE treinos SET nome = ?, tipo_id = ?, divisao = ? WHERE id = ?').run(nome, tipo_id, divisao, req.params.id);
   res.json(db.prepare('SELECT * FROM treinos WHERE id = ?').get(req.params.id));
 });
 
@@ -111,17 +110,38 @@ router.post('/:id/exercicios', (req, res) => {
   const { exercicio_id } = req.body;
   if (!exercicio_id) return res.status(400).json({ erro: 'exercicio_id é obrigatório' });
   exigirExistente('treinos', req.params.id, 404, 'Treino não encontrado');
-  exigirExistente('exercicios', exercicio_id, 400, 'Exercício inexistente');
+  if (!db.prepare('SELECT 1 FROM exercicios WHERE id = ? AND ativo = 1').get(exercicio_id)) {
+    throw new ErroHttp(400, 'Exercício inexistente');
+  }
   const series = inteiroDe(req.body.series ?? 3, 'series');
   const repeticoes = inteiroDe(req.body.repeticoes ?? 10, 'repeticoes');
   const { proxima } = db
     .prepare('SELECT COALESCE(MAX(ordem), -1) + 1 AS proxima FROM treino_exercicios WHERE treino_id = ?')
     .get(req.params.id);
+  // Exercício que já foi removido deste treino volta com o mesmo registro: o histórico de cargas continua ligado a ele
+  const removido = db.prepare('SELECT id FROM treino_exercicios WHERE treino_id = ? AND exercicio_id = ? AND ativo = 0 ORDER BY id DESC').get(req.params.id, exercicio_id);
+  if (removido) {
+    db.prepare('UPDATE treino_exercicios SET ativo = 1, series = ?, repeticoes = ?, ordem = ? WHERE id = ?').run(series, repeticoes, proxima, removido.id);
+    return res.status(201).json(db.prepare(ITEM_TREINO).get(removido.id));
+  }
   const { lastInsertRowid } = db.prepare(`
     INSERT INTO treino_exercicios (treino_id, exercicio_id, series, repeticoes, ordem)
     VALUES (?, ?, ?, ?, ?)
   `).run(req.params.id, exercicio_id, series, repeticoes, proxima);
   res.status(201).json(db.prepare(ITEM_TREINO).get(lastInsertRowid));
+});
+
+// PUT /api/treinos/:id/ordem { ids: [itemId, ...] } -> nova ordem dos exercícios (a lista precisa ter todos, sem repetir)
+router.put('/:id/ordem', (req, res) => {
+  exigirExistente('treinos', req.params.id, 404, 'Treino não encontrado');
+  const atuais = db.prepare('SELECT id FROM treino_exercicios WHERE treino_id = ? AND ativo = 1').all(req.params.id).map((r) => r.id);
+  const ids = Array.isArray(req.body.ids) ? req.body.ids.map(Number) : null;
+  if (!ids || ids.length !== atuais.length || new Set(ids).size !== ids.length || !ids.every((id) => atuais.includes(id))) {
+    throw new ErroHttp(400, 'A lista de ids deve conter exatamente os exercícios do treino, sem repetir');
+  }
+  const gravar = db.prepare('UPDATE treino_exercicios SET ordem = ? WHERE id = ?');
+  transacao(() => ids.forEach((id, i) => gravar.run(i, id)));
+  res.status(204).end();
 });
 
 export default router;

@@ -13,4 +13,4 @@ export { Icone } from './Icone';
 export { Vidro, DesfoqueVidro } from './Vidro';
 export { FundoVidro } from './FundoVidro';
 export { Grade } from './Grade';
-export { GraficoLinha, GraficoPilha } from './Graficos';
+export { GraficoBarras, GraficoLinha, GraficoPilha } from './Graficos';

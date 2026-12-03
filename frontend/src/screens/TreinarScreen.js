@@ -1,22 +1,19 @@
 // Tela "Treinar": o sistema recomenda o treino do dia (o próximo depois do último concluído)
 // e o aluno inicia com um toque. Também permite escolher outro treino e vê o histórico recente.
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
+import { chaves } from '../cache';
 import { Badge, Banner, Button, Card, ConfirmDialog, EmptyState, ScreenHeader, SkeletonCard } from '../components';
-import { useRespostaAtual } from '../hooks/useRespostaAtual';
+import { useDados } from '../hooks/useDados';
 import { colors, radius, sombraVidro, spacing, type } from '../theme';
 import { dia, hora, quando } from '../utils/datas';
 
 export default function TreinarScreen({ aviso, onIniciar, onContinuar, onIrParaTreinos, rodada }) {
-  const atual = useRespostaAtual();
-  const [dados, setDados] = useState(null);
-  const [erro, setErro] = useState(null);
+  const { dados, erro: erroCarga, recarregar: carregar } = useDados(chaves.treinar, api.treinar, { rodada });
+  const [erro, setErro] = useState(null);                  // falha numa ação (iniciar, cancelar)
   const [iniciando, setIniciando] = useState(null);       // id do treino sendo iniciado
   const [cancelando, setCancelando] = useState(false);    // diálogo "cancelar treino em andamento"
-
-  const carregar = useCallback(() => atual('tela', api.treinar(), setDados, (e) => setErro(e.message)), [atual]);
-  useEffect(() => { carregar(); }, [rodada, carregar]);
 
   async function iniciar(treino) {
     setIniciando(treino.id);
@@ -50,8 +47,9 @@ export default function TreinarScreen({ aviso, onIniciar, onContinuar, onIrParaT
   );
 
   if (!dados) {
-    return erro
-      ? <View>{cabecalho}<EmptyState title="Não foi possível carregar" message={erro} actionLabel="Tentar de novo" onAction={() => { setErro(null); carregar(); }} /></View>
+    const falha = erro ?? erroCarga;
+    return falha
+      ? <View>{cabecalho}<EmptyState title="Não foi possível carregar" message={falha} actionLabel="Tentar de novo" onAction={() => { setErro(null); carregar(); }} /></View>
       : <View>{cabecalho}<SkeletonCard linhas={4} /><SkeletonCard linhas={2} /></View>;
   }
 

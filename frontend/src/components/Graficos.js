@@ -54,6 +54,25 @@ export function GraficoLinha({ pontos, unidade = '', descricao }) {
   );
 }
 
+// Barras simples, uma por ponto; a última (a mais recente) fica em destaque. Valor escrito acima e rótulo embaixo.
+// dados: [{ rotulo: '02/12', valor: 80 }]; `formatar` converte o valor para o texto da barra
+export function GraficoBarras({ dados, descricao, formatar = formatarNumero, altura = 120 }) {
+  const maximo = Math.max(...dados.map((d) => d.valor), 1);
+  return (
+    <View style={[s.caixa, s.barras]} accessible accessibilityLabel={descricao}>
+      {dados.map((d, i) => (
+        <View key={d.rotulo + i} style={s.colunaBarra}>
+          <Text style={s.valorPilha}>{formatar(d.valor)}</Text>
+          <View style={{ height: altura, justifyContent: 'flex-end', width: '100%', alignItems: 'center' }}>
+            <View style={[s.barra, { height: Math.max(4, (d.valor / maximo) * altura) }, i === dados.length - 1 && { backgroundColor: colors.accent }]} />
+          </View>
+          <Text style={s.rotuloPilha}>{d.rotulo}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 // Barras empilhadas: cada barra soma duas partes (ex.: massa livre de gordura + massa gorda = peso).
 // dados: [{ rotulo, a, b }]; legenda: [{ nome, cor }, { nome, cor }]
 export function GraficoPilha({ dados, legenda, unidade = 'kg', descricao }) {
@@ -107,6 +126,9 @@ const s = StyleSheet.create({
   valor: { position: 'absolute', width: 48, textAlign: 'center', fontSize: 10, fontWeight: '700', color: colors.textSecondary },
   eixo: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.xs },
   rotulo: { fontSize: 11, color: colors.textMuted },
+  barras: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xs },
+  colunaBarra: { flex: 1, alignItems: 'center', gap: 2 },
+  barra: { width: '70%', maxWidth: 28, borderRadius: radius.sm, backgroundColor: colors.borderStrong },
   pilhas: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xs },
   colunaPilha: { flex: 1, alignItems: 'center', gap: 2 },
   pilha: { width: '70%', maxWidth: 28, borderRadius: radius.sm, overflow: 'hidden' },
