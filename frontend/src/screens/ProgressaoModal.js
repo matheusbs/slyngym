@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
 import { AdaptiveModal, Banner, Button, SkeletonCard, Stat } from '../components';
+import { useRespostaAtual } from '../hooks/useRespostaAtual';
 import { colors, formatarNumero, radius, spacing, type } from '../theme';
+import { dataCurta } from '../utils/datas';
 
-const dataCurta = (iso) => iso.slice(8) + '/' + iso.slice(5, 7);
 const ALTURA_GRAFICO = 120;
 const MAX_BARRAS = 12;
 
@@ -36,14 +37,22 @@ function Grafico({ pontos }) {
 }
 
 export function ProgressaoModal({ exercicio, onClose }) {
-  const [dados, setDados] = useState(null);
-  const [erro, setErro] = useState(null);
+  const atual = useRespostaAtual();
+  const [resposta, setResposta] = useState(null);   // { id, dados?, erro? } do último exercício carregado
+  const exercicioId = exercicio?.id;
 
   useEffect(() => {
-    if (!exercicio) return;
-    setDados(null); setErro(null);
-    api.progressao(exercicio.id).then(setDados).catch((e) => setErro(e.message));
-  }, [exercicio]);
+    if (exercicioId == null) return;
+    // trocar de exercício rápido: só a resposta do último vale
+    atual('progressao', api.progressao(exercicioId),
+      (dados) => setResposta({ id: exercicioId, dados }),
+      (e) => setResposta({ id: exercicioId, erro: e.message }));
+  }, [exercicioId, atual]);
+
+  // resposta de outro exercício (ou nenhuma ainda) = carregando
+  const atualResp = resposta?.id === exercicioId ? resposta : null;
+  const dados = atualResp?.dados ?? null;
+  const erro = atualResp?.erro ?? null;
 
   const r = dados?.resumo;
   const variacao = r?.variacao_kg ?? 0;
@@ -55,7 +64,7 @@ export function ProgressaoModal({ exercicio, onClose }) {
       <Text style={type.caption}>Progressão de cargas</Text>
 
       <ScrollView style={s.rolagem} showsVerticalScrollIndicator={false}>
-        {erro && <Banner erro={erro} aoExpirar={() => setErro(null)} />}
+        {erro && <Banner erro={erro} />}
         {!dados && !erro && <SkeletonCard linhas={3} />}
 
         {dados && !r && (

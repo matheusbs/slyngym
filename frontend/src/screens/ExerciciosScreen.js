@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
 import { Toque } from '../components/Toque';
@@ -6,9 +6,11 @@ import { Grade } from '../components/Grade';
 import { useResponsivo } from '../hooks/useResponsivo';
 import { Banner, Button, Card, Chips, EmptyState, FaixaRolavel, ScreenHeader, SkeletonCard, TextField } from '../components';
 import { TEXTO } from '../limites';
+import { useRespostaAtual } from '../hooks/useRespostaAtual';
 import { colors, radius, spacing, touch, type } from '../theme';
 
-export default function ExerciciosScreen({ definirAcao }) {
+export default function ExerciciosScreen({ definirAcao, rodada }) {
+  const atual = useRespostaAtual();
   const { colunas } = useResponsivo();
   const [exercicios, setExercicios] = useState([]);
   const [grupo, setGrupo] = useState('Todos');
@@ -18,9 +20,10 @@ export default function ExerciciosScreen({ definirAcao }) {
   const [carregando, setCarregando] = useState(true);
   const [formAberto, setFormAberto] = useState(false);
 
-  const carregar = () =>
-    api.exercicios().then(setExercicios).catch((e) => setMsg({ erro: e.message })).finally(() => setCarregando(false));
-  useEffect(() => { carregar(); }, []);
+  const carregar = useCallback(() => atual('lista', api.exercicios(),
+    (d) => { setExercicios(d); setCarregando(false); },
+    (e) => { setMsg({ erro: e.message }); setCarregando(false); }), [atual]);
+  useEffect(() => { carregar(); }, [rodada, carregar]);   // `rodada` sobe ao voltar para a aba: atualiza sem remontar a tela
 
   // Botão flutuante "+ Novo exercício", fixo acima das abas enquanto o formulário está fechado
   useEffect(() => {

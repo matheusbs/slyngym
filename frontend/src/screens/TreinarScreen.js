@@ -1,21 +1,22 @@
 // Tela "Treinar": o sistema recomenda o treino do dia (o próximo depois do último concluído)
 // e o aluno inicia com um toque. Também permite escolher outro treino e vê o histórico recente.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
 import { Badge, Banner, Button, Card, ConfirmDialog, EmptyState, ScreenHeader, SkeletonCard } from '../components';
+import { useRespostaAtual } from '../hooks/useRespostaAtual';
 import { colors, radius, sombraVidro, spacing, type } from '../theme';
 import { dia, hora, quando } from '../utils/datas';
 
-export default function TreinarScreen({ aviso, onIniciar, onContinuar, onIrParaTreinos }) {
+export default function TreinarScreen({ aviso, onIniciar, onContinuar, onIrParaTreinos, rodada }) {
+  const atual = useRespostaAtual();
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState(null);
   const [iniciando, setIniciando] = useState(null);       // id do treino sendo iniciado
   const [cancelando, setCancelando] = useState(false);    // diálogo "cancelar treino em andamento"
 
-  const carregar = () =>
-    api.treinar().then(setDados).catch((e) => setErro(e.message));
-  useEffect(() => { carregar(); }, []);
+  const carregar = useCallback(() => atual('tela', api.treinar(), setDados, (e) => setErro(e.message)), [atual]);
+  useEffect(() => { carregar(); }, [rodada, carregar]);
 
   async function iniciar(treino) {
     setIniciando(treino.id);

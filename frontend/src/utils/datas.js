@@ -27,3 +27,6 @@ export function duracao(seg) {
   const min = Math.round(seg / 60);
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}min`;
 }
+
+// "2026-12-02" -> "02/12" (rótulo curto de gráficos; a data já vem como AAAA-MM-DD)
+export const dataCurta = (iso) => `${iso.slice(8)}/${iso.slice(5, 7)}`;

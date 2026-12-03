@@ -2,6 +2,9 @@
 // No emulador Android use http://10.0.2.2:3001/api; num celular físico, o IP da sua máquina.
 const BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3001/api';
 
+// Só necessário quando a API roda com API_TOKEN (ex.: acesso pelo celular); vazio = sem token
+const TOKEN = process.env.EXPO_PUBLIC_API_TOKEN || '';
+
 const TEMPO_LIMITE_MS = 10000;
 
 // fetch com tempo limite e mensagens legíveis no lugar do "Failed to fetch" do navegador
@@ -28,7 +31,7 @@ async function lerResposta(res) {
 async function req(caminho, { metodo = 'GET', corpo } = {}) {
   return lerResposta(await comTimeout(`${BASE_URL}${caminho}`, {
     method: metodo,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(TOKEN && { Authorization: `Bearer ${TOKEN}` }) },
     body: corpo ? JSON.stringify(corpo) : undefined,
   }));
 }
@@ -37,6 +40,7 @@ export const api = {
   // Perfil
   perfil: () => req('/perfil'),
   medidasCorporais: () => req('/perfil/medidas'),
+  treinoEmAndamento: () => req('/sessoes/andamento'),
   progressaoPerfil: () => req('/perfil/progressao'),
   salvarPerfil: (dados) => req('/perfil', { metodo: 'PUT', corpo: dados }),
 

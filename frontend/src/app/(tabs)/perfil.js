@@ -6,7 +6,7 @@ export default function PerfilRota() {
   const tela = useTela();
   return (
     <ScreenContainer tela={tela} titulo="Perfil">
-      <PerfilScreen key={tela.rodada} />
+      <PerfilScreen rodada={tela.rodada} />
     </ScreenContainer>
   );
 }

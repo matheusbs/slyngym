@@ -1,7 +1,9 @@
 // Limpa o banco e popula tudo de novo com uma simulação realista: perfil, 12 semanas de evolução corporal,
 // catálogo de exercícios, tipos e treinos, e 8 semanas de treinos feitos (séries com cargas que progridem).
 // Uso (na pasta backend):  npm run popular
-// Antes de apagar, guarda uma cópia do banco atual em academia.backup-AAAA-MM-DD-HHMMSS.db (ao lado do banco).
+// Antes de apagar, guarda uma cópia do banco atual em backups/academia.backup-AAAA-MM-DD-HHMMSS.db (pasta fora do Git;
+// os dados de saúde ficam sem criptografia: apague as cópias antigas ou guarde-as em local protegido).
+import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { db, transacao } from './db.js';
 
@@ -21,7 +23,9 @@ const arredondar = (n, passo) => Math.round(n / passo) * passo;
 // ---------- Cópia de segurança ----------
 const agora = new Date();
 const carimbo = `${data(agora)}-${dois(agora.getHours())}${dois(agora.getMinutes())}${dois(agora.getSeconds())}`;
-const arquivoBackup = fileURLToPath(new URL(`../academia.backup-${carimbo}.db`, import.meta.url));
+const pastaBackups = fileURLToPath(new URL('../backups/', import.meta.url));
+mkdirSync(pastaBackups, { recursive: true });
+const arquivoBackup = `${pastaBackups}academia.backup-${carimbo}.db`;
 db.exec(`VACUUM INTO '${arquivoBackup.replace(/'/g, "''")}'`);
 console.log(`Cópia do banco atual: ${arquivoBackup}`);
 

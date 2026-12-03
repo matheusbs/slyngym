@@ -6,7 +6,7 @@ export default function ExerciciosRota() {
   const tela = useTela();
   return (
     <ScreenContainer tela={tela} titulo="Exercícios">
-      <ExerciciosScreen key={tela.rodada} definirAcao={tela.definirAcao} />
+      <ExerciciosScreen rodada={tela.rodada} definirAcao={tela.definirAcao} />
     </ScreenContainer>
   );
 }

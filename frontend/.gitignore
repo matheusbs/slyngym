@@ -39,3 +39,12 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# segredos e banco local (nunca versionar)
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+backups/

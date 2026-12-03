@@ -8,7 +8,7 @@ export default function TreinosRota() {
   const tela = useTela();
   return (
     <ScreenContainer tela={tela} titulo="Treinos">
-      <TreinosScreen key={tela.rodada} onAbrir={(id) => router.push(`/treinos/${id}`)} definirAcao={tela.definirAcao} />
+      <TreinosScreen rodada={tela.rodada} onAbrir={(id) => router.push(`/treinos/${id}`)} definirAcao={tela.definirAcao} />
     </ScreenContainer>
   );
 }

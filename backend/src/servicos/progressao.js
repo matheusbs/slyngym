@@ -6,41 +6,45 @@ import { db } from '../db.js';
 
 const arredondar = (n, casas = 1) => Math.round(n * 10 ** casas) / 10 ** casas;
 
-// Estimativa de 1RM (carga máxima para 1 repetição) pela fórmula de Epley: carga × (1 + reps / 30)
-const umRm = (carga, reps) => (reps ? carga * (1 + reps / 30) : carga);
+// Consultas já agrupadas por exercício e dia: o banco soma e tira o máximo, e o Node só junta as duas fontes.
+// (Estimativa de 1RM pela fórmula de Epley: carga × (1 + reps / 30); sem repetições vale a própria carga.)
+const SQL_SERIES = `
+  SELECT te.exercicio_id, date(s.finalizado_em) AS data,
+         MAX(se.carga_kg) AS carga_max_kg,
+         SUM(se.carga_kg * COALESCE(se.repeticoes, 0)) AS volume_kg,
+         COUNT(*) AS series,
+         MAX(se.carga_kg * (1 + COALESCE(se.repeticoes, 0) / 30.0)) AS rm_estimado_kg
+  FROM series_executadas se
+  JOIN sessoes_treino s ON s.id = se.sessao_id
+  JOIN treino_exercicios te ON te.id = se.treino_exercicio_id
+  WHERE s.finalizado_em IS NOT NULL AND se.carga_kg > 0
+`;
+const SQL_ANOTACOES = `
+  SELECT te.exercicio_id, r.data, MAX(r.carga_kg) AS carga_max_kg
+  FROM registros_carga r
+  JOIN treino_exercicios te ON te.id = r.treino_exercicio_id
+  WHERE r.carga_kg > 0
+`;
+const AGRUPAR = ' GROUP BY te.exercicio_id, data';
 
-export function progressaoDoExercicio(exercicioId) {
-  const series = db.prepare(`
-    SELECT date(s.finalizado_em) AS data, se.carga_kg, se.repeticoes
-    FROM series_executadas se
-    JOIN sessoes_treino s ON s.id = se.sessao_id
-    JOIN treino_exercicios te ON te.id = se.treino_exercicio_id
-    WHERE te.exercicio_id = ? AND s.finalizado_em IS NOT NULL AND se.carga_kg > 0
-  `).all(exercicioId);
-
-  const anotacoes = db.prepare(`
-    SELECT r.data, r.carga_kg
-    FROM registros_carga r
-    JOIN treino_exercicios te ON te.id = r.treino_exercicio_id
-    WHERE te.exercicio_id = ? AND r.carga_kg > 0
-  `).all(exercicioId);
-
+// Junta as linhas diárias das duas fontes de UM exercício e calcula os pontos do gráfico e o resumo
+function montar(linhasSeries, linhasAnotacoes) {
   const dias = new Map();
   const dia = (data) => {
     if (!dias.has(data)) dias.set(data, { data, carga_max_kg: 0, volume_kg: 0, series: 0, rm_estimado_kg: 0 });
     return dias.get(data);
   };
-  for (const r of series) {
+  for (const r of linhasSeries) {
     const d = dia(r.data);
-    d.carga_max_kg = Math.max(d.carga_max_kg, r.carga_kg);
-    d.volume_kg += r.carga_kg * (r.repeticoes ?? 0);
-    d.series += 1;
-    d.rm_estimado_kg = Math.max(d.rm_estimado_kg, umRm(r.carga_kg, r.repeticoes));
+    d.carga_max_kg = Math.max(d.carga_max_kg, r.carga_max_kg);
+    d.volume_kg += r.volume_kg;
+    d.series += r.series;
+    d.rm_estimado_kg = Math.max(d.rm_estimado_kg, r.rm_estimado_kg);
   }
-  for (const r of anotacoes) {
+  for (const r of linhasAnotacoes) {
     const d = dia(r.data);
-    d.carga_max_kg = Math.max(d.carga_max_kg, r.carga_kg);
-    d.rm_estimado_kg = Math.max(d.rm_estimado_kg, r.carga_kg);
+    d.carga_max_kg = Math.max(d.carga_max_kg, r.carga_max_kg);
+    d.rm_estimado_kg = Math.max(d.rm_estimado_kg, r.carga_max_kg);
   }
 
   const pontos = [...dias.values()]
@@ -72,12 +76,24 @@ export function progressaoDoExercicio(exercicioId) {
   };
 }
 
+export function progressaoDoExercicio(exercicioId) {
+  return montar(
+    db.prepare(`${SQL_SERIES} AND te.exercicio_id = ?${AGRUPAR}`).all(exercicioId),
+    db.prepare(`${SQL_ANOTACOES} AND te.exercicio_id = ?${AGRUPAR.replace('data', 'r.data')}`).all(exercicioId),
+  );
+}
+
+// Agrupa linhas por exercício_id
+const porExercicio = (linhas) => Map.groupBy(linhas, (l) => l.exercicio_id);
+
 // Exercícios que já têm alguma carga registrada (os sem registro ficam de fora), com o resumo de cada um.
-// Mais recentemente treinados primeiro.
+// Mais recentemente treinados primeiro. São 3 consultas no total, não importa quantos exercícios existam.
 export function exerciciosComProgressao() {
+  const series = porExercicio(db.prepare(SQL_SERIES + AGRUPAR).all());
+  const anotacoes = porExercicio(db.prepare(SQL_ANOTACOES + AGRUPAR.replace('data', 'r.data')).all());
   return db.prepare('SELECT id, nome, grupo_muscular FROM exercicios ORDER BY nome').all()
     .map((e) => {
-      const { pontos, resumo } = progressaoDoExercicio(e.id);
+      const { pontos, resumo } = montar(series.get(e.id) ?? [], anotacoes.get(e.id) ?? []);
       return resumo && { ...e, ...resumo, ultima_data: pontos.at(-1).data };
     })
     .filter(Boolean)

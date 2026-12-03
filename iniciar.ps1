@@ -25,7 +25,7 @@ function Iniciar-Servico($nome, $pasta, $porta, $comando) {
 }
 
 Iniciar-Servico 'API'      (Join-Path $raiz 'backend')  3001 'npm run dev'
-Iniciar-Servico 'App web'  (Join-Path $raiz 'frontend') 8081 'npm start -- --port 8081'   # sem --web: o Expo nao abre navegador por conta propria (quem abre e este script)
+Iniciar-Servico 'App web'  (Join-Path $raiz 'frontend') 8081 'npm start -- --localhost --port 8081'   # sem --web: o Expo nao abre navegador por conta propria (quem abre e este script)
 
 # Espera as duas portas abrirem (o app web pode levar alguns minutos na primeira vez)
 foreach ($porta in 3001, 8081) {

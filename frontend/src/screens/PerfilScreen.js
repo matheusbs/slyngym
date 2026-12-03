@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { api } from '../api';
 import { Toque } from '../components/Toque';
 import { ProgressaoModal } from './ProgressaoModal';
-import { dataHora, duracao } from '../utils/datas';
+import { dataCurta, dataHora, duracao } from '../utils/datas';
 import { Banner, Card, Chips, ConfirmDialog, DesfoqueVidro, GraficoLinha, GraficoPilha, ScreenHeader, SkeletonCard, Stat, TextField } from '../components';
+import { useRespostaAtual } from '../hooks/useRespostaAtual';
 import { NUMEROS, TEXTO } from '../limites';
 import { colors, efeitoVidroWeb, estilo, formatarNumero, radius, sombraVidro, spacing, trocarEstilo, type } from '../theme';
 
@@ -28,7 +29,6 @@ const faixaImc = (imc) =>
   imc < 18.5 ? 'Abaixo do peso' : imc < 25 ? 'Peso normal' : imc < 30 ? 'Sobrepeso' : 'Obesidade';
 
 const MAX_MEDIDAS = 20;
-const dataCurta = (iso) => `${iso.slice(8)}/${iso.slice(5, 7)}`;
 
 // Escolhe o gráfico: linha de peso, linha de IMC ou barras empilhadas (massa livre de gordura + massa gorda)
 function Grafico({ serie, medidas }) {
@@ -43,7 +43,7 @@ function Grafico({ serie, medidas }) {
   }
   const com = medidas.filter((m) => m.massa_livre_gordura_kg != null);
   return com.length === 0
-    ? <Card><Text style={type.caption}>A composição precisa do % de gordura. Toque em "% Gordura" acima para informar.</Text></Card>
+    ? <Card><Text style={type.caption}>A composição precisa do % de gordura. Toque em &quot;% Gordura&quot; acima para informar.</Text></Card>
     : (
       <GraficoPilha
         dados={com.map((m) => ({ rotulo: dataCurta(m.data), a: m.massa_livre_gordura_kg, b: m.massa_gorda_kg }))}
@@ -52,42 +52,45 @@ function Grafico({ serie, medidas }) {
     );
 }
 
-export default function PerfilScreen() {
+export default function PerfilScreen({ rodada }) {
+  const atual = useRespostaAtual();
   const [form, setForm] = useState({ nome: '', idade: '', peso_kg: '', altura_cm: '', percentual_gordura: '', objetivo: '' });
   const [msg, setMsg] = useState({});
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
   const [medidas, setMedidas] = useState(null);          // evolução corporal (null = carregando)
   const [serie, setSerie] = useState('peso');             // gráfico exibido: peso | imc | composicao
-  const carregarMedidas = () => api.medidasCorporais().then(setMedidas).catch(() => setMedidas([]));
+  const carregarMedidas = useCallback(() => atual('medidas', api.medidasCorporais(), setMedidas, () => setMedidas([])), [atual]);
   const [progressoes, setProgressoes] = useState(null);   // exercícios com carga registrada (null = carregando)
   const [verProgressao, setVerProgressao] = useState(null);
   const [historico, setHistorico] = useState(null);   // últimos treinos concluídos (null = carregando)
 
   // 1) Ao abrir a tela: GET /api/perfil
   useEffect(() => {
-    api.perfil()
-      .then((p) => p && setForm({
-        nome: p.nome ?? '', objetivo: p.objetivo ?? '',
-        idade: p.idade?.toString() ?? '', peso_kg: p.peso_kg?.toString() ?? '', altura_cm: p.altura_cm?.toString() ?? '',
-        percentual_gordura: p.percentual_gordura?.toString() ?? '',
-      }))
-      .catch((e) => setMsg({ erro: e.message }))
-      .finally(() => setCarregando(false));
-  }, []);
+    atual('perfil', api.perfil(),
+      (p) => {
+        if (p) setForm({
+          nome: p.nome ?? '', objetivo: p.objetivo ?? '',
+          idade: p.idade?.toString() ?? '', peso_kg: p.peso_kg?.toString() ?? '', altura_cm: p.altura_cm?.toString() ?? '',
+          percentual_gordura: p.percentual_gordura?.toString() ?? '',
+        });
+        setCarregando(false);
+      },
+      (e) => { setMsg({ erro: e.message }); setCarregando(false); });
+  }, [rodada, atual]);   // `rodada` sobe ao voltar para a aba: atualiza os dados sem remontar a tela
 
   // Evolução corporal: GET /api/perfil/medidas
-  useEffect(() => { carregarMedidas(); }, []);
+  useEffect(() => { carregarMedidas(); }, [rodada, carregarMedidas]);
 
   // Progressão de cargas do usuário: GET /api/perfil/progressao (só exercícios com registro)
   useEffect(() => {
-    api.progressaoPerfil().then(setProgressoes).catch(() => setProgressoes([]));
-  }, []);
+    atual('progressao', api.progressaoPerfil(), setProgressoes, () => setProgressoes([]));
+  }, [rodada, atual]);
 
   // Últimos treinos concluídos: GET /api/sessoes/historico
   useEffect(() => {
-    api.historico(30).then(setHistorico).catch(() => setHistorico([]));
-  }, []);
+    atual('historico', api.historico(30), setHistorico, () => setHistorico([]));
+  }, [rodada, atual]);
 
   // Edição pontual: `editando` guarda o campo tocado e o valor digitado; null = diálogo fechado
   const [editando, setEditando] = useState(null);

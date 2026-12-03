@@ -6,26 +6,31 @@ import { db, transacao } from '../db.js';
 import { ErroHttp } from '../erros.js';
 import { SERIES, SESSAO, TREINOS } from '../queries.js';
 import { recomendar, registrarSerie } from '../servicos/sessoes.js';
-import { exigirExistente } from '../validacao.js';
+import { exigirExistente, limiteDe } from '../validacao.js';
 
 const router = Router();
 
 const buscarSessao = (id) => db.prepare(`${SESSAO} WHERE s.id = ?`).get(id);
+const emAndamento = () => db.prepare(`${SESSAO} WHERE s.finalizado_em IS NULL ORDER BY s.id DESC LIMIT 1`).get() ?? null;
+
+// GET /api/sessoes/andamento -> só o treino em andamento (ou null): leve, usado ao abrir o app
+router.get('/andamento', (req, res) => {
+  res.json(emAndamento());
+});
 
 // GET /api/sessoes/treinar -> tudo que a tela "Treinar" precisa numa chamada só
 router.get('/treinar', (req, res) => {
   // Só os treinos do tipo ativo entram na recomendação e na lista da tela Treinar
   const ativo = db.prepare('SELECT id, nome FROM tipos_treino WHERE ativo = 1').get() ?? null;
   const treinos = db.prepare(TREINOS).all().filter((t) => t.tipo_id === ativo?.id);
-  const ultimo = db.prepare(`${SESSAO} WHERE s.finalizado_em IS NOT NULL ORDER BY s.finalizado_em DESC, s.id DESC LIMIT 1`).get() ?? null;
-  const emAndamento = db.prepare(`${SESSAO} WHERE s.finalizado_em IS NULL ORDER BY s.id DESC LIMIT 1`).get() ?? null;
   const historico = db.prepare(`${SESSAO} WHERE s.finalizado_em IS NOT NULL ORDER BY s.finalizado_em DESC, s.id DESC LIMIT 20`).all();
+  const ultimo = historico[0] ?? null;   // o mais recente do histórico é o último concluído
   const rec = recomendar(treinos, ultimo);
   res.json({
     recomendado: rec?.treino ?? null,
     motivo: rec?.motivo ?? null,
     ultimo,
-    emAndamento,
+    emAndamento: emAndamento(),
     historico,
     treinos,
     tipoAtivo: ativo,
@@ -35,7 +40,7 @@ router.get('/treinar', (req, res) => {
 // GET /api/sessoes/historico?limite=10 -> treinos concluídos (mais recente primeiro), com a duração
 // em segundos e o total de séries executadas. Vem antes de '/:id' para não ser confundido com um id.
 router.get('/historico', (req, res) => {
-  const limite = Math.min(Math.max(parseInt(req.query.limite, 10) || 10, 1), 100);
+  const limite = limiteDe(req.query.limite, 10, 100);
   res.json(db.prepare(`
     SELECT s.id, s.treino_id, t.nome AS treino_nome, t.divisao, s.iniciado_em, s.finalizado_em,
            CAST(ROUND((julianday(s.finalizado_em) - julianday(s.iniciado_em)) * 86400) AS INTEGER) AS duracao_seg,
@@ -78,6 +83,8 @@ router.post('/', (req, res) => {
   const { treino_id } = req.body;
   if (!treino_id) throw new ErroHttp(400, 'treino_id é obrigatório');
   exigirExistente('treinos', treino_id, 404, 'Treino não encontrado');
+  const tipo = db.prepare('SELECT tt.nome, tt.ativo FROM treinos t JOIN tipos_treino tt ON tt.id = t.tipo_id WHERE t.id = ?').get(treino_id);
+  if (!tipo.ativo) throw new ErroHttp(409, `Só treinos do tipo ativo podem ser iniciados: ative "${tipo.nome}" antes`);
 
   // já existe uma sessão aberta deste mesmo treino: retoma em vez de criar outra
   const aberta = db.prepare('SELECT id FROM sessoes_treino WHERE finalizado_em IS NULL AND treino_id = ?').get(treino_id);
@@ -93,6 +100,11 @@ router.post('/', (req, res) => {
 
 // POST /api/sessoes/:id/concluir -> marca o treino como executado
 router.post('/:id/concluir', (req, res) => {
+  // Treino sem nenhuma série marcada não vira histórico (nem muda a recomendação): cancele em vez de concluir
+  const andamento = db.prepare('SELECT 1 FROM sessoes_treino WHERE id = ? AND finalizado_em IS NULL').get(req.params.id);
+  if (andamento && !db.prepare('SELECT 1 FROM series_executadas WHERE sessao_id = ?').get(req.params.id)) {
+    throw new ErroHttp(409, 'Marque ao menos uma série antes de concluir (ou cancele o treino)');
+  }
   const { changes } = db
     .prepare("UPDATE sessoes_treino SET finalizado_em = datetime('now', 'localtime') WHERE id = ? AND finalizado_em IS NULL")
     .run(req.params.id);

@@ -115,7 +115,44 @@ Todo treino pertence a um **tipo** e ocupa uma das **sessões** (divisões A, B,
 - **Excluir grupo**: na aba **Treinos**, cada grupo (tipo) tem o botão **Excluir grupo**, que apaga de uma vez o grupo e todos os treinos dele (`DELETE /api/tipos-treino/:id/grupo`), com confirmação. Isso apaga também exercícios, cargas e histórico desses treinos e o próprio tipo; se era o ativo, o primeiro que sobrar assume. Recusa (409) se houver treino do grupo em andamento.
 
 ### Popular o banco com uma simulação
-Na pasta `backend`, `npm run popular` guarda uma cópia do banco (`academia.backup-AAAA-MM-DD-HHMMSS.db`), apaga tudo e recria: perfil, 13 medidas corporais (12 semanas), 30 exercícios, 3 tipos (AB ativo), 6 treinos e 8 semanas de treinos feitos do AB, com as cargas subindo em degraus. A simulação é repetível (mesma semente), com datas relativas a hoje.
+Na pasta `backend`, `npm run popular` guarda uma cópia do banco (`backups/academia.backup-AAAA-MM-DD-HHMMSS.db`), apaga tudo e recria: perfil, 13 medidas corporais (12 semanas), 30 exercícios, 3 tipos (AB ativo), 6 treinos e 8 semanas de treinos feitos do AB, com as cargas subindo em degraus. A simulação é repetível (mesma semente), com datas relativas a hoje.
+
+### Desempenho
+- A progressão de cargas usa 3 consultas agrupadas no SQLite (antes: 2 por exercício). Medido no banco simulado: 13,8 ms → 2,4 ms.
+- Banco em modo WAL com `busy_timeout` de 5 s: leituras não travam gravações e outro processo gravando não causa "database is locked".
+- Listas que só crescem têm limite: cargas anotadas (`?limite=`, padrão 50, máximo 200) e medidas corporais (365 mais recentes).
+- Ao abrir o app, só `GET /api/sessoes/andamento` (leve) recupera o treino em andamento.
+- As abas não são mais remontadas ao voltar a elas: só os dados são atualizados em segundo plano. O hook `useRespostaAtual` ignora respostas atrasadas (tela fechada ou busca mais nova).
+
+### Testes
+
+```bash
+cd backend  && npm test    # validações + API de ponta a ponta + segurança (node:test, sem dependências)
+cd frontend && npm test    # formatação, limites e cliente HTTP (o fetch é o único dublê)
+```
+
+Os testes do backend sobem o servidor de verdade, com um banco SQLite temporário e uma porta livre
+por arquivo, e conversam com ele por HTTP; nada do código do servidor é simulado. Cada teste que mexe em
+estado monta o próprio cenário, então a ordem não importa.
+
+### Segurança da API
+
+- Por padrão a API escuta só em `127.0.0.1` (ninguém na rede alcança) e recusa `Host` que não seja local (DNS rebinding).
+- CORS restrito ao app web (`http://localhost:8081`); outras origens via `CORS_ORIGIN` (separadas por vírgula).
+- Para usar no celular: `HOST=0.0.0.0 API_TOKEN=um-segredo npm run dev` no backend e `EXPO_PUBLIC_API_TOKEN=um-segredo` no app. Com `API_TOKEN`, toda rota exige `Authorization: Bearer`, menos `/api/health`.
+- Cabeçalhos de segurança com `helmet` e limite de requisições por IP (`RATE_LIMIT_MAX`, padrão 300 por minuto; excedeu = 429).
+- **O `EXPO_PUBLIC_API_TOKEN` vai embutido no código do app**: quem abre o app web ou descompila o aplicativo lê o token. Serve para rede local e aula, não é segredo em produção.
+- **Produção:** `NODE_ENV=production`, instalar com `npm ci`, backend em `127.0.0.1` atrás de um proxy reverso com HTTPS (Caddy ou Nginx) e `TRUST_PROXY=1`; no app, `EXPO_PUBLIC_API_URL=https://...`. O token fixo deve dar lugar a login por usuário.
+- Cópias do banco (`npm run popular`) ficam em `backend/backups/` (fora do Git, sem criptografia): apague as antigas ou guarde-as em local protegido.
+- No celular, o servidor do Metro roda com `--localhost` por padrão (só este computador); para abrir no aparelho, suba-o sem essa opção só durante o teste.
+- Sem login por usuário: o app é de uso pessoal. Para vários usuários seria preciso autenticação e dados separados por conta.
+
+### Robustez da API
+
+- Requisição sem corpo JSON cai em validação (400), não em erro 500.
+- Datas de carga precisam ser reais (AAAA-MM-DD) e não podem ser futuras; carga em item inexistente devolve 404.
+- Treino sem nenhuma série não pode ser concluído (409: cancele em vez disso).
+- Não se exclui um treino com sessão em andamento (409) nem se inicia treino de tipo inativo (409).
 
 ### Duração do treino
 Ao editar um treino (aba Treinos) aparece a **duração média** dos treinos concluídos (`duracao_media_min` em `GET /api/treinos/:id`). Sem nenhum concluído, mostra uma **estimativa** pelas séries e descansos.
@@ -239,7 +276,7 @@ Para corpos com acentos, prefira um script Node (`fetch`) ou o próprio app.
 
 ## Pontos para mostrar na aula
 
-1. **CORS**: comente `app.use(cors())` em `server.js` e veja o navegador bloquear as requisições.
+1. **CORS**: comente `app.use(cors({ ... }))` em `server.js` e veja o navegador bloquear as requisições.
 2. **Ida e volta de uma requisição**: marque uma série no treino e acompanhe o `POST` na aba Network do navegador e no log do terminal do backend.
 3. **Validação nos dois lados**: o frontend só deixa ajustar números inteiros, mas a API também valida (`400`) — envie um `curl` com `"repeticoes": "8-12"`.
 4. **Integridade referencial**: tente excluir o tipo "AB"; a chave estrangeira impede e a API responde `409`. Já ao excluir um treino, o `ON DELETE CASCADE` leva junto sessões, séries e cargas.

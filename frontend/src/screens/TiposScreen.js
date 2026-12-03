@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { api } from '../api';
 import { Badge, Banner, Button, Card, EmptyState, ScreenHeader, SkeletonCard, TextField } from '../components';
 import { TEXTO } from '../limites';
+import { useRespostaAtual } from '../hooks/useRespostaAtual';
+import { separarDivisoes } from '../utils/divisoes';
 import { colors, radius, spacing, type } from '../theme';
-
-const separar = (divisoes) => divisoes.split(',').map((d) => d.trim()).filter(Boolean);
 
 // Campos compartilhados entre "Novo tipo" e "Editar tipo", com prévia das divisões
 const camposDoTipo = (valores, definir) => (
@@ -20,9 +20,9 @@ const camposDoTipo = (valores, definir) => (
       placeholder="A,B,C,D"
       autoCapitalize="characters"
     />
-    {separar(valores.divisoes).length > 0 && (
+    {separarDivisoes(valores.divisoes).length > 0 && (
       <View style={[s.divisoes, { marginTop: -spacing.sm, marginBottom: spacing.lg }]}>
-        {separar(valores.divisoes).map((d, i) => (
+        {separarDivisoes(valores.divisoes).map((d, i) => (
           <View key={`${d}-${i}`} style={s.divisao}><Text style={s.divisaoTexto}>{d}</Text></View>
         ))}
       </View>
@@ -30,7 +30,8 @@ const camposDoTipo = (valores, definir) => (
   </>
 );
 
-export default function TiposScreen({ definirAcao }) {
+export default function TiposScreen({ definirAcao, rodada }) {
+  const atual = useRespostaAtual();
   const [tipos, setTipos] = useState([]);
   const [form, setForm] = useState({ nome: '', descricao: '', divisoes: '' });
   const [msg, setMsg] = useState({});
@@ -39,9 +40,10 @@ export default function TiposScreen({ definirAcao }) {
   const [editandoId, setEditandoId] = useState(null);   // id do tipo em edição (null = nenhum)
   const [edicao, setEdicao] = useState({ nome: '', descricao: '', divisoes: '' });
 
-  const carregar = () =>
-    api.tipos().then(setTipos).catch((e) => setMsg({ erro: e.message })).finally(() => setCarregando(false));
-  useEffect(() => { carregar(); }, []);
+  const carregar = useCallback(() => atual('lista', api.tipos(),
+    (d) => { setTipos(d); setCarregando(false); },
+    (e) => { setMsg({ erro: e.message }); setCarregando(false); }), [atual]);
+  useEffect(() => { carregar(); }, [rodada, carregar]);
 
   // Botão flutuante "+ Novo tipo", fixo acima das abas enquanto o formulário está fechado
   useEffect(() => {
@@ -141,11 +143,11 @@ export default function TiposScreen({ definirAcao }) {
               </View>
             </View>
             <View style={s.divisoes}>
-              {separar(t.divisoes).map((d) => (
+              {separarDivisoes(t.divisoes).map((d) => (
                 <View key={d} style={s.divisao}><Text style={s.divisaoTexto}>{d}</Text></View>
               ))}
               <Text style={[type.caption, { alignSelf: 'center' }]}>
-                {separar(t.divisoes).length} {separar(t.divisoes).length === 1 ? 'sessão' : 'sessões'}
+                {separarDivisoes(t.divisoes).length} {separarDivisoes(t.divisoes).length === 1 ? 'sessão' : 'sessões'}
               </Text>
             </View>
             <Button

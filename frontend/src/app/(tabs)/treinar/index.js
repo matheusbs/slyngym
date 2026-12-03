@@ -14,7 +14,7 @@ export default function TreinarRota() {
   return (
     <ScreenContainer tela={tela} titulo="Treinar">
       <TreinarScreen
-        key={tela.rodada}
+        rodada={tela.rodada}
         aviso={aviso}
         onIniciar={iniciarSessao}
         onContinuar={iniciarSessao}

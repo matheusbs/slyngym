@@ -24,7 +24,7 @@ export function AppProvider({ children }) {
 
   // Ao abrir o app, recupera um treino que já estava em andamento (o estado em memória some ao recarregar)
   useEffect(() => {
-    api.treinar().then((d) => d.emAndamento && setSessao(d.emAndamento)).catch(() => {});
+    api.treinoEmAndamento().then((s) => s && setSessao(s)).catch(() => {});
   }, []);
 
   const iniciarDescanso = useCallback((cfg) => {

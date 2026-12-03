@@ -46,7 +46,8 @@ router.get('/progressao', (req, res) => {
 
 // GET /api/perfil/medidas -> evolução corporal (peso, IMC, composição e basal por dia, do mais antigo ao mais novo)
 router.get('/medidas', (req, res) => {
-  res.json(db.prepare('SELECT * FROM medidas_corporais ORDER BY data').all().map(derivar));
+  // As 365 medidas mais recentes (um ano), devolvidas da mais antiga para a mais nova
+  res.json(db.prepare('SELECT * FROM (SELECT * FROM medidas_corporais ORDER BY data DESC LIMIT 365) ORDER BY data').all().map(derivar));
 });
 
 // PUT /api/perfil -> cria ou atualiza o perfil

@@ -1,7 +1,7 @@
-export { Button, Button as AppButton } from './Button';
-export { Card, Card as AppCard } from './Card';
-export { TextField, TextField as AppInput, NumberStepper, MiniStepper } from './Inputs';
-export { Badge, Stat, ScreenHeader, ScreenHeader as AppHeader, Chips, Banner, EmptyState, SkeletonCard } from './Display';
+export { Button } from './Button';
+export { Card } from './Card';
+export { TextField, NumberStepper, MiniStepper } from './Inputs';
+export { Badge, Stat, ScreenHeader, Chips, Banner, EmptyState, SkeletonCard } from './Display';
 export { FaixaRolavel } from './FaixaRolavel';
 export { CronometroDescanso } from './CronometroDescanso';
 export { ConfirmDialog } from './ConfirmDialog';

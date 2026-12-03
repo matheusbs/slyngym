@@ -7,6 +7,10 @@ const caminho = process.env.DB_PATH || fileURLToPath(new URL('../academia.db', i
 export const db = new DatabaseSync(caminho);
 
 db.exec('PRAGMA foreign_keys = ON');
+// WAL: leitores não bloqueiam quem grava (e vice-versa); busy_timeout: em vez de "database is locked",
+// espera até 5 s quando outro processo (ex.: npm run popular) está gravando
+db.exec('PRAGMA journal_mode = WAL');
+db.exec('PRAGMA busy_timeout = 5000');
 
 // Executa várias operações como uma só: ou tudo é gravado, ou nada (ROLLBACK em caso de erro)
 export function transacao(fn) {

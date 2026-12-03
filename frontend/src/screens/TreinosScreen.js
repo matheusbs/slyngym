@@ -1,5 +1,5 @@
 // Tela principal (Dashboard): resumo + treinos agrupados por tipo + criação de treino.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import { api } from '../api';
 import { Grade } from '../components/Grade';
@@ -8,9 +8,12 @@ import {
   Badge, Banner, Button, Card, Chips, ConfirmDialog, EmptyState, ScreenHeader, SkeletonCard, Stat, TextField,
 } from '../components';
 import { TEXTO } from '../limites';
+import { useRespostaAtual } from '../hooks/useRespostaAtual';
+import { separarDivisoes } from '../utils/divisoes';
 import { colors, radius, spacing, type } from '../theme';
 
-export default function TreinosScreen({ onAbrir, definirAcao }) {
+export default function TreinosScreen({ onAbrir, definirAcao, rodada }) {
+  const atual = useRespostaAtual();
   const { colunas } = useResponsivo();
   const [treinos, setTreinos] = useState([]);
   const [tipos, setTipos] = useState([]);
@@ -22,12 +25,10 @@ export default function TreinosScreen({ onAbrir, definirAcao }) {
   const [apagando, setApagando] = useState(false);
 
   // Duas requisições em paralelo com Promise.all
-  const carregar = () =>
-    Promise.all([api.treinos(), api.tipos()])
-      .then(([t, ti]) => { setTreinos(t); setTipos(ti); })
-      .catch((e) => setMsg({ erro: e.message }))
-      .finally(() => setCarregando(false));
-  useEffect(() => { carregar(); }, []);
+  const carregar = useCallback(() => atual('lista', Promise.all([api.treinos(), api.tipos()]),
+    ([t, ti]) => { setTreinos(t); setTipos(ti); setCarregando(false); },
+    (e) => { setMsg({ erro: e.message }); setCarregando(false); }), [atual]);
+  useEffect(() => { carregar(); }, [rodada, carregar]);
 
   // Botão flutuante "+ Novo treino", fixo acima das abas enquanto o formulário está fechado
   useEffect(() => {
@@ -38,10 +39,18 @@ export default function TreinosScreen({ onAbrir, definirAcao }) {
 
   const tipoAtivo = tipos.find((t) => t.ativo);
 
-  // Só o tipo ativo recebe treinos novos: ao abrir o formulário ele já vem escolhido
-  useEffect(() => {
-    if (formAberto && tipoAtivo && form.tipo_id !== tipoAtivo.id) escolherTipo(tipoAtivo.id);
-  }, [formAberto, tipoAtivo?.id]);
+  // Primeira sessão ainda sem treino num tipo (A, depois B, depois C...): é a próxima a cadastrar
+  const proximaDivisaoDe = (id) => {
+    const t = tipos.find((x) => x.id === id);
+    if (!t) return null;
+    const ds = separarDivisoes(t.divisoes);
+    return ds.find((d) => !treinos.some((x) => x.tipo_id === id && x.divisao === d)) ?? null;
+  };
+  const escolherTipo = (id) => setForm({ ...form, tipo_id: id, divisao: proximaDivisaoDe(id) });
+
+  // Só o tipo ativo recebe treinos novos: enquanto nada foi escolhido, o formulário já vem com ele
+  const tipoId = form.tipo_id ?? tipoAtivo?.id ?? null;
+  const divisaoEscolhida = form.tipo_id == null ? proximaDivisaoDe(tipoId) : form.divisao;
 
   async function excluirGrupo() {
     setApagando(true);
@@ -57,24 +66,17 @@ export default function TreinosScreen({ onAbrir, definirAcao }) {
     } finally { setApagando(false); }
   }
 
-  const tipoSelecionado = tipos.find((t) => t.id === form.tipo_id);
-  const divisoesDoTipo = tipoSelecionado ? tipoSelecionado.divisoes.split(',').map((d) => d.trim()).filter(Boolean) : [];
+  const tipoSelecionado = tipos.find((t) => t.id === tipoId);
+  const divisoesDoTipo = tipoSelecionado ? separarDivisoes(tipoSelecionado.divisoes) : [];
   // Divisões do tipo que já têm treino ficam indisponíveis: cada sessão do tipo tem um só treino
-  const ocupadas = new Set(treinos.filter((t) => t.tipo_id === form.tipo_id).map((t) => t.divisao));
+  const ocupadas = new Set(treinos.filter((t) => t.tipo_id === tipoId).map((t) => t.divisao));
   // As sessões se cadastram em ordem (A, depois B, depois C...): só a primeira livre está disponível
   const livres = divisoesDoTipo.filter((d) => !ocupadas.has(d));
   const proxima = livres[0] ?? null;
 
-  const escolherTipo = (id) => {
-    const t = tipos.find((x) => x.id === id);
-    const ds = t.divisoes.split(',').map((d) => d.trim()).filter(Boolean);
-    const proximaDoTipo = ds.find((d) => !treinos.some((x) => x.tipo_id === id && x.divisao === d)) ?? null;
-    setForm({ ...form, tipo_id: id, divisao: proximaDoTipo });   // a próxima sessão já vem escolhida
-  };
-
   async function criar() {
     try {
-      const novo = await api.criarTreino(form);
+      const novo = await api.criarTreino({ ...form, tipo_id: tipoId, divisao: divisaoEscolhida });
       setForm({ nome: '', tipo_id: null, divisao: null });
       setMsg({});
       onAbrir(novo.id);          // já abre o treino para adicionar exercícios
@@ -125,7 +127,7 @@ export default function TreinosScreen({ onAbrir, definirAcao }) {
           <Text style={[type.label, { marginBottom: spacing.sm }]}>Tipo</Text>
           <Chips
             opcoes={tipos.map((t) => ({ valor: t.id, rotulo: t.nome, desabilitada: !t.ativo }))}
-            valor={form.tipo_id}
+            valor={tipoId}
             onChange={escolherTipo}
           />
           <Text style={[type.caption, { marginBottom: spacing.md }]}>
@@ -140,8 +142,8 @@ export default function TreinosScreen({ onAbrir, definirAcao }) {
               </Text>
               <Chips
                 opcoes={divisoesDoTipo.map((d) => ({ valor: d, rotulo: d, desabilitada: d !== proxima }))}
-                valor={form.divisao}
-                onChange={(d) => setForm({ ...form, divisao: d })}
+                valor={divisaoEscolhida}
+                onChange={(d) => setForm({ ...form, tipo_id: tipoId, divisao: d })}
               />
               {proxima && divisoesDoTipo.length > 1 && (
                 <Text style={[type.caption, { marginBottom: spacing.md }]}>
@@ -155,7 +157,7 @@ export default function TreinosScreen({ onAbrir, definirAcao }) {
               )}
             </>
           )}
-          <Button title="Criar treino" size="lg" full onPress={criar} disabled={!form.nome.trim() || !form.tipo_id || !form.divisao} />
+          <Button title="Criar treino" size="lg" full onPress={criar} disabled={!form.nome.trim() || !tipoId || !divisaoEscolhida} />
         </Card>
       )}
 

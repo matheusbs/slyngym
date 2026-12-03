@@ -3,13 +3,19 @@
   "version": "1.0.0",
   "type": "module",
   "main": "src/server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
     "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
-    "popular": "node --disable-warning=ExperimentalWarning src/popular.js"
+    "popular": "node --disable-warning=ExperimentalWarning src/popular.js",
+    "test": "node --disable-warning=ExperimentalWarning --test \"testes/*.test.js\""
   },
   "dependencies": {
     "cors": "^2.8.6",
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0"
   }
 }

@@ -1,5 +1,5 @@
 // Componentes de exibição: Badge, Stat, ScreenHeader, Chips, Banner, EmptyState, SkeletonCard
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing, touch, type } from '../theme';
 import { Button } from './Button';
@@ -95,14 +95,17 @@ export function Chips({ opcoes, valor, onChange, style }) {
 // o próprio estado (assim uma mensagem igual pode voltar a aparecer); sem ele, o Banner só se esconde.
 export const TEMPO_MENSAGEM_MS = 5000;
 export function Banner({ erro, sucesso, style, aoExpirar }) {
-  const [escondido, setEscondido] = useState(false);
+  // guarda qual mensagem já expirou: ao chegar uma mensagem diferente, o banner volta a aparecer
+  const chave = `${erro ?? ''}|${sucesso ?? ''}`;
+  const [expirada, setExpirada] = useState(null);
+  const aoExpirarRef = useRef(aoExpirar);
+  useEffect(() => { aoExpirarRef.current = aoExpirar; });
   useEffect(() => {
-    setEscondido(false);
     if (!erro && !sucesso) return undefined;
-    const t = setTimeout(() => { setEscondido(true); aoExpirar?.(); }, TEMPO_MENSAGEM_MS);
+    const t = setTimeout(() => { setExpirada(chave); aoExpirarRef.current?.(); }, TEMPO_MENSAGEM_MS);
     return () => clearTimeout(t);
-  }, [erro, sucesso]);
-  if ((!erro && !sucesso) || escondido) return null;
+  }, [erro, sucesso, chave]);
+  if ((!erro && !sucesso) || expirada === chave) return null;
   return (
     <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={[s.banner, { backgroundColor: erro ? colors.dangerSoft : colors.accentSoft }, style]}>
       <Text style={[s.bannerTexto, { color: erro ? colors.danger : colors.accent }]}>

@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { ErroHttp } from '../erros.js';
-import { TREINOS } from '../queries.js';
-import { exigirExistente, inteiroDe, texto } from '../validacao.js';
+import { ITEM_TREINO, TREINOS } from '../queries.js';
+import { exigirExistente, inteiroDe, separarDivisoes, texto } from '../validacao.js';
 
 const router = Router();
 
@@ -12,7 +12,7 @@ const exigirTipo = (id) => exigirExistente('tipos_treino', id, 400, 'Tipo de tre
 // tem um só treino: a quantidade de treinos de um tipo é a quantidade de divisões dele.
 function validarDivisao(tipoId, divisao, ignorarId = 0, emSequencia = false) {
   const { divisoes } = db.prepare('SELECT divisoes FROM tipos_treino WHERE id = ?').get(tipoId);
-  const validas = divisoes.split(',').map((d) => d.trim()).filter(Boolean);
+  const validas = separarDivisoes(divisoes);
   if (!divisao) throw new ErroHttp(400, `Escolha a divisão do treino (${validas.join(', ')})`);
   if (!validas.includes(divisao)) throw new ErroHttp(400, `Divisão "${divisao}" não existe neste tipo (use ${validas.join(', ')})`);
   const usada = db.prepare('SELECT nome FROM treinos WHERE tipo_id = ? AND divisao = ? AND id <> ?').get(tipoId, divisao, ignorarId);
@@ -98,6 +98,9 @@ router.put('/:id', (req, res) => {
 });
 
 router.delete('/:id', (req, res) => {
+  // Excluir apagaria em cascata a sessão em andamento: peça para concluir ou cancelar antes
+  const emAndamento = db.prepare('SELECT 1 FROM sessoes_treino WHERE treino_id = ? AND finalizado_em IS NULL').get(req.params.id);
+  if (emAndamento) throw new ErroHttp(409, 'Há um treino em andamento: conclua ou cancele antes de excluir');
   const { changes } = db.prepare('DELETE FROM treinos WHERE id = ?').run(req.params.id);
   if (!changes) return res.status(404).json({ erro: 'Treino não encontrado' });
   res.status(204).end();
@@ -118,7 +121,7 @@ router.post('/:id/exercicios', (req, res) => {
     INSERT INTO treino_exercicios (treino_id, exercicio_id, series, repeticoes, ordem)
     VALUES (?, ?, ?, ?, ?)
   `).run(req.params.id, exercicio_id, series, repeticoes, proxima);
-  res.status(201).json(db.prepare('SELECT *, CAST(repeticoes AS INTEGER) AS repeticoes FROM treino_exercicios WHERE id = ?').get(lastInsertRowid));
+  res.status(201).json(db.prepare(ITEM_TREINO).get(lastInsertRowid));
 });
 
 export default router;

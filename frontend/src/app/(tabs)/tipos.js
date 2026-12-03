@@ -6,7 +6,7 @@ export default function TiposRota() {
   const tela = useTela();
   return (
     <ScreenContainer tela={tela} titulo="Tipos de treino">
-      <TiposScreen key={tela.rodada} definirAcao={tela.definirAcao} />
+      <TiposScreen rodada={tela.rodada} definirAcao={tela.definirAcao} />
     </ScreenContainer>
   );
 }

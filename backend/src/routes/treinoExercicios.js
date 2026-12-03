@@ -1,7 +1,8 @@
 // Rotas de um exercício dentro de um treino: séries/repetições e anotações de carga
 import { Router } from 'express';
 import { db } from '../db.js';
-import { inteiro, LIMITES, numeroDe, texto } from '../validacao.js';
+import { ITEM_TREINO } from '../queries.js';
+import { dataPassada, exigirExistente, inteiro, LIMITES, limiteDe, numeroDe, texto } from '../validacao.js';
 
 const router = Router();
 
@@ -22,7 +23,7 @@ router.put('/:id', (req, res) => {
     .prepare(`UPDATE treino_exercicios SET ${enviados.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`)
     .run(...valores, req.params.id);
   if (!changes) return res.status(404).json({ erro: 'Item não encontrado' });
-  res.json(db.prepare('SELECT *, CAST(repeticoes AS INTEGER) AS repeticoes FROM treino_exercicios WHERE id = ?').get(req.params.id));
+  res.json(db.prepare(ITEM_TREINO).get(req.params.id));
 });
 
 router.delete('/:id', (req, res) => {
@@ -32,23 +33,28 @@ router.delete('/:id', (req, res) => {
 });
 
 // GET /api/treino-exercicios/:id/cargas -> histórico de cargas (mais recente primeiro)
+// Só os mais recentes (?limite=, padrão 50, máximo 200): a lista cresce a cada ajuste de carga
 router.get('/:id/cargas', (req, res) => {
+  const limite = limiteDe(req.query.limite, 50, 200);
   res.json(db.prepare(`
     SELECT * FROM registros_carga
     WHERE treino_exercicio_id = ?
     ORDER BY data DESC, id DESC
-  `).all(req.params.id));
+    LIMIT ?
+  `).all(req.params.id, limite));
 });
 
 // POST /api/treino-exercicios/:id/cargas -> anota a carga de hoje (ou de uma data enviada)
 router.post('/:id/cargas', (req, res) => {
+  exigirExistente('treino_exercicios', req.params.id, 404, 'Item não encontrado');
+  const data = req.body.data == null || req.body.data === '' ? null : dataPassada(req.body.data, 'Data');
   const carga = numeroDe(req.body.carga_kg, 'carga');
   if (carga === null) return res.status(400).json({ erro: 'Carga é obrigatória' });
   const observacao = texto(req.body.observacao, 'observacao');
   const { lastInsertRowid } = db.prepare(`
     INSERT INTO registros_carga (treino_exercicio_id, data, carga_kg, observacao)
     VALUES (?, COALESCE(?, date('now', 'localtime')), ?, ?)
-  `).run(req.params.id, req.body.data ?? null, carga, observacao);
+  `).run(req.params.id, data, carga, observacao);
   res.status(201).json(db.prepare('SELECT * FROM registros_carga WHERE id = ?').get(lastInsertRowid));
 });
 

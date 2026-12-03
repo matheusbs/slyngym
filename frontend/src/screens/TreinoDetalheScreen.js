@@ -8,6 +8,7 @@ import { useResponsivo } from '../hooks/useResponsivo';
 import {
   Badge, Banner, Button, Card, Chips, ConfirmDialog, EmptyState, MiniStepper, NumberStepper, ScreenHeader, SkeletonCard, Stat, TextField,
 } from '../components';
+import { useRespostaAtual } from '../hooks/useRespostaAtual';
 import { LIMITES, NUMEROS, TEXTO, mensagemLimite } from '../limites';
 import { useAcaoUnica } from '../hooks/useAcaoUnica';
 import { useConfirmacao } from '../hooks/useConfirmacao';
@@ -301,7 +302,8 @@ function AdicionarExercicio({ treinoId, onAdicionado }) {
   const [reps, setReps] = useState('10');
   const [erro, setErro] = useState(null);
 
-  useEffect(() => { api.exercicios().then(setCatalogo).catch((e) => setErro(e.message)); }, []);
+  const atual = useRespostaAtual();
+  useEffect(() => { atual('catalogo', api.exercicios(), setCatalogo, (e) => setErro(e.message)); }, [atual]);
 
   const grupos = [...new Set(catalogo.map((e) => e.grupo_muscular))];
 
@@ -358,7 +360,8 @@ export default function TreinoDetalheScreen({
   const cancelar = useConfirmacao(() => api.cancelarSessao(sessao.id), { aoSucesso: onCancelada, aoErro: mostrarErro });
   const excluir = useConfirmacao(() => api.removerTreino(treinoId), { aoSucesso: onVoltar, aoErro: mostrarErro });
 
-  const carregar = useCallback(() => api.treino(treinoId).then(setTreino).catch((e) => setErro(e.message)), [treinoId]);
+  const atual = useRespostaAtual();
+  const carregar = useCallback(() => atual('treino', api.treino(treinoId), setTreino, (e) => setErro(e.message)), [treinoId, atual]);
   useEffect(() => { carregar(); }, [carregar]);
 
   // Botão flutuante "+ Adicionar exercício", fixo acima das abas enquanto o formulário está fechado

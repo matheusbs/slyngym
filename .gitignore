@@ -8,3 +8,4 @@ web-build/
 *.db-wal
 .env
 .DS_Store
+backups/

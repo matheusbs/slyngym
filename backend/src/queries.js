@@ -9,6 +9,9 @@ export const TREINOS = `
   ORDER BY tt.id, t.divisao, t.id
 `;
 
+// Um exercício do treino (repeticoes é guardada como texto no banco: devolve como número)
+export const ITEM_TREINO = 'SELECT *, CAST(repeticoes AS INTEGER) AS repeticoes FROM treino_exercicios WHERE id = ?';
+
 // Sessão com os dados do treino (acrescente WHERE/ORDER BY ao usar)
 export const SESSAO = `
   SELECT s.id, s.treino_id, s.iniciado_em, s.finalizado_em, t.nome AS treino_nome, t.divisao, t.tipo_id
