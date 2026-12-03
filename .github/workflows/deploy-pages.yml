@@ -109,8 +109,13 @@ jobs:
       # A URL da API passa por variável de ambiente (não é colada no script)
       - name: Validar a URL da API
         run: |
-          case "$API_URL" in
-            https://*/api) ;;
+          # Barras no fim do valor são toleradas (https://host/api/ vira https://host/api)
+          url="${API_URL%"${API_URL##*[!/]}"}"
+          if [ -z "$url" ]; then
+            echo "::error::API_URL está vazia: crie a variável API_URL no environment SlynGymSecret (Settings → Environments) ou informe a URL ao disparar manualmente."; exit 1
+          fi
+          case "$url" in
+            https://*/api) echo "API_URL=$url" >> "$GITHUB_ENV" ;;
             *) echo "::error::A URL da API precisa começar com https:// e terminar em /api (o site do Pages é HTTPS e o navegador bloqueia chamadas http)."; exit 1 ;;
           esac
 
