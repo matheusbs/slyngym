@@ -21,7 +21,7 @@ Capturas da versão web (interface Vidro) com dados fictícios de exemplo.
 A pipeline **Deploy GitHub Pages** (`.github/workflows/deploy-pages.yml`) publica o site de dois jeitos:
 
 - **Automático:** a cada push na `main`, depois que o *Backend CI* e o *Mobile CI* daquele commit terminam **sem falha** (se alguma falhar ou ainda estiver rodando, não publica). A URL da API vem da variável `API_URL` do environment `SlynGymSecret` (Settings → Environments → Environment variables).
-- **Manual:** *Actions → Deploy GitHub Pages → Run workflow*, informando a URL da API.
+- **Manual:** *Actions → Deploy GitHub Pages → Run workflow*; deixe o campo da URL vazio para usar a variável `API_URL` do environment `SlynGymSecret` (ou digite outra URL para esse disparo).
 
 Primeira vez:
 

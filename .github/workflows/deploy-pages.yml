@@ -23,8 +23,9 @@ on:
   workflow_dispatch:
     inputs:
       api_url:
-        description: 'URL da API com HTTPS, terminando em /api (ex.: https://slyngym-api.onrender.com/api)'
-        required: true
+        description: 'Opcional: deixe vazio para usar a variável API_URL do environment SlynGymSecret (HTTPS, terminando em /api)'
+        required: false
+        default: ''
         type: string
 
 # Só um deploy por vez; um novo disparo espera o atual terminar (não cancela um deploy no meio)
