@@ -6,7 +6,17 @@ séries, repetições, cargas, descansos e histórico de treinos).
 
 ## Como rodar
 
-Requer **Node.js 22.5+** (o banco usa o SQLite nativo do Node, sem instalar nada a mais).
+Requer **Node.js 22.13+** (o banco usa o SQLite nativo do Node, sem instalar nada a mais).
+
+**Atalho (Windows):** na pasta do projeto, um comando sobe a API e o app web, cada um em sua janela minimizada (continuam rodando se você fechar o terminal), e abre o navegador:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\iniciar.ps1
+```
+
+Para parar os dois: `powershell -ExecutionPolicy Bypass -File .\parar.ps1`. O `iniciar.ps1` instala as dependências na primeira vez, não duplica o que já estiver rodando e aceita `-SemNavegador`.
+
+Ou manualmente:
 
 ```
 cd backend
@@ -34,7 +44,7 @@ O app tem cinco abas, na barra inferior:
 | **Treinos** | Criar e planejar treinos: exercícios, séries, repetições e descansos |
 | **Exercícios** | Catálogo de exercícios, com busca e filtro por grupo muscular |
 | **Tipos** | Tipos de treino (Full Body, AB, ABC...) e suas divisões; criar, editar e excluir |
-| **Perfil** | Nome, objetivo, peso, altura e idade (toque na informação para editar), IMC e histórico de treinos |
+| **Perfil** | Nome, objetivo, peso, altura, idade e % de gordura (toque na informação para editar), IMC, massa livre de gordura, taxa metabólica basal e histórico de treinos |
 
 ### Planejar × treinar
 
@@ -58,6 +68,26 @@ O app tem cinco abas, na barra inferior:
 - **Carga:** os botões −/+ (de 2,5 em 2,5 kg) registram a carga no histórico do exercício depois de uma
   pequena pausa (debounce), sem precisar abrir o exercício. Se você sair da tela antes da pausa terminar,
   o ajuste é gravado na saída, não se perde.
+
+### Progressão de cargas (aba Perfil)
+
+A seção **Progressão de cargas** do perfil lista só os exercícios que já têm carga registrada (sem registro, não aparece). Toque em um para ver a evolução: carga atual, inicial e recorde, variação em kg e %, 1RM estimado, gráfico de barras por dia e a lista dia a dia (com séries e volume).
+
+- Junta as duas fontes que o app já grava: **séries de treinos concluídos** (`series_executadas`) e **anotações de carga** dos botões −/+ (`registros_carga`). Nada novo é gravado.
+- O exercício é o mesmo mesmo que apareça em treinos diferentes (agrupa por `exercicio_id`, não por item do treino).
+- Cada dia mostra a **maior carga** usada; volume = Σ carga × repetições; 1RM estimado pela fórmula de Epley: carga × (1 + reps ÷ 30).
+- Treinos cancelados ou em andamento não entram, só os concluídos.
+
+### Composição corporal (aba Perfil)
+
+Você informa o **% de gordura**; o app calcula o restante (nada disso é gravado, só o % de gordura):
+
+- **Massa livre de gordura (kg)** = peso × (1 − %gordura ÷ 100)
+- **Basal (kcal/dia)** = 370 + 21,6 × massa livre de gordura (fórmula de Katch-McArdle)
+
+**Evolução corporal:** cada vez que você salva o perfil com peso, o app guarda a medida do dia (peso, altura e % de gordura) na tabela `medidas_corporais`, uma por dia (salvar de novo no mesmo dia atualiza a do dia). A seção **Evolução corporal** do Perfil mostra três gráficos: **Peso** (linha), **IMC** (linha) e **Composição** (barras empilhadas de massa livre de gordura + massa gorda). Os gráficos usam só `View`s, sem biblioteca. O eixo das linhas não começa em zero, para variações pequenas aparecerem; os valores ficam escritos. A composição precisa do % de gordura em cada medida. Para ver evolução é preciso medir em dias diferentes.
+
+`GET` e `PUT /api/perfil` devolvem `percentual_gordura` (1 a 70), `massa_livre_gordura_kg` e `basal_kcal`. Sem peso ou sem % de gordura, os dois calculados vêm `null`. Bancos antigos ganham a coluna `percentual_gordura` automaticamente ao subir o backend.
 
 ### Histórico (aba Perfil)
 
@@ -98,6 +128,16 @@ A navegação usa **Expo Router** (rotas por arquivo): cada arquivo em `frontend
 | Modal | Bottom sheet com drag handle | Folha que sobe de baixo | Diálogo centralizado; Esc fecha e o foco fica preso dentro |
 | Listas | 1 coluna | 1 coluna | 2 colunas em telas muito largas (≥ 1200 px) |
 
+### Duas interfaces: Clássica e Vidro
+
+No **Perfil**, a seção **Aparência** tem um interruptor (toggle) **Interface vidro**: desligado é a interface Clássica, ligado é a Vidro.
+
+
+- **Clássica** (padrão): cores sólidas e cantos arredondados.
+- **Vidro** (glassmorphism): superfícies translúcidas com desfoque sobre um fundo de manchas de cor, cantos pequenos (2 a 8 px) e acento azul-claro.
+
+A escolha fica guardada no aparelho (`localStorage` na web, `expo-sqlite/kv-store` no celular) e vale quando o app abre: ao mexer no interruptor, na web a página recarrega sozinha; no celular em desenvolvimento o app recarrega, e num app instalado é preciso fechar e abrir de novo. O tema é montado uma vez ao abrir, por isso a troca recarrega. As duas interfaces seguem o esquema claro/escuro do sistema.
+
 Tema claro e escuro seguem o sistema (o app lê o esquema ao abrir). Alvos de toque têm 44 pt (iOS) ou 48 dp (Android/web), e as cores foram escolhidas para contraste mínimo de 4,5:1 no texto.
 
 ## Modelo de dados
@@ -114,6 +154,7 @@ tipos_treino 1 ──< treinos 1 ──< treino_exercicios >── 1 exercicios
 - **treino_exercicios** é a tabela N:N entre treino e exercício. Guarda `series` e `repeticoes` (sempre
   números inteiros, sem faixas como "8-12"), mais `descanso_series_seg` (padrão 60) e
   `descanso_exercicio_seg` (padrão 90).
+- **medidas_corporais** guarda uma medida por dia (peso, altura, % de gordura); IMC, composição e basal são calculados ao ler.
 - **registros_carga** guarda o histórico de cargas por exercício do treino (data, kg, observação).
 - **Índices** nas colunas de chave estrangeira e de data (`treino_exercicios.treino_id`, `registros_carga`,
   `sessoes_treino.finalizado_em`, `series_executadas`...), criados em `db.js` com `CREATE INDEX IF NOT EXISTS`.
@@ -133,6 +174,9 @@ tipos_treino 1 ──< treinos 1 ──< treino_exercicios >── 1 exercicios
 | GET / POST | `/api/tipos-treino` | Listar / criar tipo |
 | PUT / DELETE | `/api/tipos-treino/:id` | Editar / excluir tipo (409 se houver treinos usando) |
 | GET / POST | `/api/exercicios[?grupo=Peito]` | Listar (com filtro) / criar exercício |
+| GET | `/api/perfil/medidas` | Histórico corporal por dia, com IMC, massa gorda, massa livre de gordura e basal calculados |
+| GET | `/api/perfil/progressao` | Exercícios com carga registrada, cada um com o resumo (atual, início, recorde, variação) |
+| GET | `/api/exercicios/:id/progressao` | Evolução da carga do exercício por dia (pontos) e resumo: início, atual, recorde, variação e 1RM estimado |
 | PUT / DELETE | `/api/exercicios/:id` | Editar / excluir exercício (409 se estiver em algum treino) |
 | GET / POST | `/api/treinos` | Listar (com tipo e total de exercícios) / criar treino (`400` se o tipo não existe) |
 | GET / PUT / DELETE | `/api/treinos/:id` | Detalhe com exercícios, descansos e última carga / editar / excluir |

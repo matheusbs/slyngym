@@ -1,8 +1,9 @@
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useIsFocused } from 'expo-router';
 import Head from 'expo-router/head';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useResponsivo } from '../hooks/useResponsivo';
-import { alturaAbas, colors, spacing } from '../theme';
+import { alturaAbas, fundoTela, spacing, vidro } from '../theme';
 import { AcaoFlutuante } from './AcaoFlutuante';
 
 // Contêiner de uma tela: respeita a área segura (notch, barras do sistema), rola, centraliza o
@@ -15,8 +16,13 @@ export function ScreenContainer({ tela, titulo, comAbas = true, children }) {
   const { larguraConteudo } = useResponsivo();
   const sobAbas = comAbas && Platform.OS === 'ios' ? alturaAbas + insets.bottom : 0;
   const acao = tela?.acao;
+  // Web + vidro: as telas que saíram de foco continuam montadas (abas) ou por baixo (pilha) e, como o
+  // fundo é transparente, apareceriam atrás da tela nova. Escondê-las resolve; no celular as telas
+  // inativas já são desanexadas pela navegação, e esconder estragaria a animação de transição.
+  const focada = useIsFocused();
+  const escondida = Platform.OS === 'web' && vidro && !focada;
   return (
-    <View style={[s.raiz, { paddingTop: insets.top }]}>
+    <View style={[s.raiz, { paddingTop: insets.top }, escondida && s.escondida]}>
       {titulo && <Head><title>{`${titulo} · SlynGym`}</title></Head>}
       <ScrollView
         ref={tela?.scrollRef}
@@ -31,7 +37,8 @@ export function ScreenContainer({ tela, titulo, comAbas = true, children }) {
 }
 
 const s = StyleSheet.create({
-  raiz: { flex: 1, backgroundColor: colors.bg },
+  escondida: { display: 'none' },
+  raiz: { flex: 1, backgroundColor: fundoTela },
   conteudo: { paddingHorizontal: spacing.lg, paddingTop: spacing.xl, alignItems: 'center' },
   coluna: { width: '100%' },
 });

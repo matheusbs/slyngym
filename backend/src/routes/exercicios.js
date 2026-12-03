@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db.js';
+import { progressaoDoExercicio } from '../servicos/progressao.js';
+import { exigirExistente } from '../validacao.js';
 
 const router = Router();
 
@@ -10,6 +12,12 @@ router.get('/', (req, res) => {
     return res.json(db.prepare('SELECT * FROM exercicios WHERE grupo_muscular = ? ORDER BY nome').all(grupo));
   }
   res.json(db.prepare('SELECT * FROM exercicios ORDER BY grupo_muscular, nome').all());
+});
+
+// GET /api/exercicios/:id/progressao -> evolução da carga por dia (pontos) + resumo (início, atual, recorde, 1RM)
+router.get('/:id/progressao', (req, res) => {
+  exigirExistente('exercicios', req.params.id, 404, 'Exercício não encontrado');
+  res.json(progressaoDoExercicio(req.params.id));
 });
 
 router.post('/', (req, res) => {

@@ -11,6 +11,14 @@ export function inteiro(valor, rotulo, min = 1, max = Infinity) {
   return Number(valor);
 }
 
+// Número decimal (aceita null/vazio = não informado) dentro de [min, max]. Devolve Number ou null.
+export function decimalOpcional(valor, rotulo, min, max) {
+  if (valor === null || valor === undefined || valor === '') return null;
+  const n = Number(valor);
+  if (!Number.isFinite(n) || n < min || n > max) throw new ErroHttp(400, `${rotulo} deve ser um número entre ${min} e ${max}`);
+  return n;
+}
+
 // Só nomes desta lista entram no SQL (o nome da tabela não pode ser um parâmetro `?`)
 const TABELAS = new Set(['treinos', 'tipos_treino', 'exercicios', 'sessoes_treino']);
 

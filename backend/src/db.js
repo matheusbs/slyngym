@@ -29,7 +29,17 @@ db.exec(`
     idade     INTEGER,
     peso_kg   REAL,
     altura_cm REAL,
-    objetivo  TEXT
+    objetivo  TEXT,
+    percentual_gordura REAL    -- % de gordura corporal (massa livre de gordura e basal são calculados)
+  );
+
+  -- Evolução corporal: uma medida por dia (salvar o perfil de novo no mesmo dia atualiza a do dia)
+  CREATE TABLE IF NOT EXISTS medidas_corporais (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    data               TEXT NOT NULL UNIQUE DEFAULT (date('now', 'localtime')),
+    peso_kg            REAL NOT NULL,
+    altura_cm          REAL,
+    percentual_gordura REAL
   );
 
   -- Tipos de treino: Full Body, AB, ABC...
@@ -115,6 +125,16 @@ if (!colunas.includes('descanso_series_seg'))
 if (!colunas.includes('descanso_exercicio_seg'))
   db.exec('ALTER TABLE treino_exercicios ADD COLUMN descanso_exercicio_seg INTEGER NOT NULL DEFAULT 90');
 
+// Migração: bancos criados antes da composição corporal ganham a coluna de % de gordura
+const colunasPerfil = db.prepare('PRAGMA table_info(perfil)').all().map((c) => c.name);
+if (!colunasPerfil.includes('percentual_gordura'))
+  db.exec('ALTER TABLE perfil ADD COLUMN percentual_gordura REAL');
+
+// Migração: bancos criados antes do histórico corporal começam com a medida atual do perfil (se houver peso)
+if (db.prepare('SELECT COUNT(*) AS n FROM medidas_corporais').get().n === 0)
+  db.exec(`INSERT INTO medidas_corporais (peso_kg, altura_cm, percentual_gordura)
+           SELECT peso_kg, altura_cm, percentual_gordura FROM perfil WHERE id = 1 AND peso_kg IS NOT NULL`);
+
 // Migração (roda uma vez só, controlada por PRAGMA user_version): bancos antigos aceitavam faixas
 // ('8-12') ou texto ('30s') em repeticoes. Passa a valer só o inteiro: primeiro número (8-12 → 8) ou 10.
 if (db.prepare('PRAGMA user_version').get().user_version < 1) {
@@ -132,8 +152,8 @@ if (db.prepare('PRAGMA user_version').get().user_version < 1) {
 const vazio = db.prepare('SELECT COUNT(*) AS n FROM exercicios').get().n === 0;
 
 if (vazio) transacao(() => {
-  db.prepare(`INSERT INTO perfil (id, nome, idade, peso_kg, altura_cm, objetivo)
-              VALUES (1, 'Aluno', 25, 75, 175, 'Hipertrofia')`).run();
+  db.prepare(`INSERT INTO perfil (id, nome, idade, peso_kg, altura_cm, objetivo, percentual_gordura)
+              VALUES (1, 'Aluno', 25, 75, 175, 'Hipertrofia', 15)`).run();
 
   const tipo = db.prepare('INSERT INTO tipos_treino (nome, descricao, divisoes) VALUES (?, ?, ?)');
   tipo.run('Full Body', 'Corpo inteiro em uma única sessão', 'A');

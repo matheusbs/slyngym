@@ -59,7 +59,7 @@ function ItemExercicioBase({ item, indice, onMudou, planejando, emSessao, series
 
   // Ajuste rápido (−/+) direto no card: valores locais respondem na hora e o hook grava na API
   // quando o usuário para de tocar (ver hooks/useSalvamentoRapido.js).
-  const { valores, ajustar } = useSalvamentoRapido(item, {
+  const { valores, ajustar, definir } = useSalvamentoRapido(item, {
     observacao: () => obsRef.current,
     aoCargaRegistrada: (kg) => {
       setObs(''); setRegistrado(true);
@@ -140,12 +140,12 @@ function ItemExercicioBase({ item, indice, onMudou, planejando, emSessao, series
 
       <View style={s.numeros}>
         <MiniStepper
-          label="Séries" value={series}
+          label="Séries" value={series} onEditar={(n) => definir('series', n)} teclado="number-pad"
           onMinus={() => ajustar('series', -1)} onPlus={() => ajustar('series', 1)}
           labelMinus={`Diminuir séries de ${item.nome}`} labelPlus={`Aumentar séries de ${item.nome}`}
         />
         <MiniStepper
-          label="Reps" value={reps}
+          label="Reps" value={reps} onEditar={(n) => definir('repeticoes', n)} teclado="number-pad"
           onMinus={() => ajustar('repeticoes', -1)} onPlus={() => ajustar('repeticoes', 1)}
           labelMinus={`Diminuir repetições de ${item.nome}`} labelPlus={`Aumentar repetições de ${item.nome}`}
         />
@@ -166,6 +166,7 @@ function ItemExercicioBase({ item, indice, onMudou, planejando, emSessao, series
         {!planejando && (
           <MiniStepper
             label="Carga" value={formatarNumero(carga)} unit="kg" accent={Number(carga) > 0}
+            onEditar={(n) => definir('carga', n)}
             onMinus={() => ajustar('carga', -2.5)} onPlus={() => ajustar('carga', 2.5)}
             labelMinus={`Diminuir carga de ${item.nome}`} labelPlus={`Aumentar carga de ${item.nome}`}
           />
@@ -565,7 +566,7 @@ const s = StyleSheet.create({
   execucaoRotulo: { ...type.label },
   chipsSeries: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chipSerie: {
-    width: 48, height: 48, borderRadius: 24, borderWidth: 1.5, borderColor: colors.border,
+    width: 48, height: 48, borderRadius: radius.acao, borderWidth: 1.5, borderColor: colors.border,
     alignItems: 'center', justifyContent: 'center',
   },
   chipSerieFeita: { backgroundColor: colors.accent, borderColor: colors.accent },

@@ -7,7 +7,7 @@ import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icone } from '../../components';
 import { useResponsivo } from '../../hooks/useResponsivo';
-import { alturaAbas, colors, esquema, radius, spacing } from '../../theme';
+import { alturaAbas, colors, efeitoVidroWeb, esquema, fundoTela, radius, spacing, vidro } from '../../theme';
 
 function IconeAba({ nome, focused, color }) {
   const icone = <Icone nome={nome} cor={color} ativo={focused} tamanho={24} />;
@@ -28,7 +28,12 @@ export default function AbasLayout() {
   const insets = useSafeAreaInsets();
   const { lateral } = useResponsivo();
 
-  const barra = Platform.select({
+  // Vidro: barras translúcidas com desfoque do que está atrás (BlurView também funciona na web)
+  const fundoBarra = () => <BlurView tint={esquema === 'dark' ? 'dark' : 'light'} intensity={60} style={StyleSheet.absoluteFill} />;
+
+  const barra = vidro
+    ? { backgroundColor: colors.surface, borderTopColor: colors.border, borderTopWidth: 1, height: alturaAbas + (Platform.OS === 'web' ? 0 : insets.bottom) }
+    : Platform.select({
     ios: { position: 'absolute', backgroundColor: 'transparent', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
     android: { backgroundColor: colors.surface, borderTopWidth: 0, height: alturaAbas + insets.bottom },
     default: { backgroundColor: colors.surface, borderTopColor: colors.border, height: alturaAbas },
@@ -38,7 +43,7 @@ export default function AbasLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        sceneStyle: { backgroundColor: colors.bg },
+        sceneStyle: { backgroundColor: fundoTela },
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.textSecondary,
         tabBarLabelStyle: { fontSize: 12, fontWeight: Platform.OS === 'android' ? '500' : '600' },
@@ -47,14 +52,14 @@ export default function AbasLayout() {
               tabBarPosition: 'left',
               tabBarVariant: 'material',
               tabBarLabelPosition: 'beside-icon',
-              tabBarStyle: { backgroundColor: colors.surface, borderRightColor: colors.border, borderRightWidth: 1, paddingTop: spacing.xl },
+              tabBarStyle: { backgroundColor: colors.surface, borderRightColor: colors.border, borderRightWidth: 1, paddingTop: spacing.xl, ...efeitoVidroWeb },
               tabBarActiveBackgroundColor: colors.accentSoft,
               tabBarItemStyle: { borderRadius: radius.md },
             }
           : {
               tabBarStyle: barra,
               tabBarLabelPosition: 'below-icon',
-              tabBarBackground: Platform.OS === 'ios'
+              tabBarBackground: vidro ? fundoBarra : Platform.OS === 'ios'
                 ? () => <BlurView tint={esquema === 'dark' ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'} intensity={80} style={StyleSheet.absoluteFill} />
                 : undefined,
             }),
@@ -76,5 +81,5 @@ export default function AbasLayout() {
 }
 
 const s = StyleSheet.create({
-  pilula: { width: 64, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  pilula: { width: 64, height: 32, borderRadius: radius.indicador, alignItems: 'center', justifyContent: 'center' },
 });

@@ -117,7 +117,8 @@ export default function ExerciciosScreen({ definirAcao }) {
         />
       )}
 
-      <Grade colunas={colunas}>
+      {/* pesos: cada grupo pesa 1 (título) + o número de exercícios, para as colunas ficarem equilibradas */}
+      <Grade colunas={colunas} pesos={Object.values(secoes).map((lista) => lista.length + 1)}>
       {Object.entries(secoes).map(([nomeGrupo, lista]) => (
         <View key={nomeGrupo} style={{ marginBottom: spacing.lg }}>
           <View style={s.secaoTopo}>

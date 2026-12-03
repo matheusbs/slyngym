@@ -130,7 +130,7 @@ const s = StyleSheet.create({
 
   header: { marginBottom: spacing.xl },
   voltar: { minHeight: touch.min, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', marginBottom: spacing.xs, marginLeft: -spacing.xs, paddingRight: spacing.sm, borderRadius: radius.md },
-  voltarAndroid: { width: 48, justifyContent: 'center', borderRadius: 24, paddingRight: 0, marginLeft: -spacing.md },
+  voltarAndroid: { width: 48, justifyContent: 'center', borderRadius: radius.acao, paddingRight: 0, marginLeft: -spacing.md },
   voltarHover: { backgroundColor: colors.hover },
   voltarTexto: { color: colors.accent, fontSize: 17, fontWeight: '500' },
   headerLinha: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.md },

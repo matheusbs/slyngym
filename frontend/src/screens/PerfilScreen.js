@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { api } from '../api';
 import { Toque } from '../components/Toque';
+import { ProgressaoModal } from './ProgressaoModal';
 import { dataHora, duracao } from '../utils/datas';
-import { Banner, Card, Chips, ConfirmDialog, ScreenHeader, SkeletonCard, Stat, TextField } from '../components';
-import { colors, formatarNumero, radius, spacing, type } from '../theme';
+import { Banner, Card, Chips, ConfirmDialog, DesfoqueVidro, GraficoLinha, GraficoPilha, ScreenHeader, SkeletonCard, Stat, TextField } from '../components';
+import { colors, efeitoVidroWeb, estilo, formatarNumero, radius, spacing, trocarEstilo, type } from '../theme';
 
 const OBJETIVOS = ['Hipertrofia', 'Emagrecimento', 'Força', 'Condicionamento', 'Saúde'];
 
@@ -14,6 +15,7 @@ const CAMPOS = {
   idade: { rotulo: 'Idade', unidade: 'anos', teclado: 'numeric', inteiro: true, max: 120 },
   peso_kg: { rotulo: 'Peso', unidade: 'kg', teclado: 'decimal-pad', max: 400 },
   altura_cm: { rotulo: 'Altura', unidade: 'cm', teclado: 'numeric', max: 260 },
+  percentual_gordura: { rotulo: '% de gordura', unidade: '%', teclado: 'decimal-pad', min: 1, max: 70 },
   objetivo: { rotulo: 'Objetivo' },
 };
 
@@ -24,11 +26,41 @@ const numero = (v) => (v === '' || v == null ? null : Number(String(v).replace('
 const faixaImc = (imc) =>
   imc < 18.5 ? 'Abaixo do peso' : imc < 25 ? 'Peso normal' : imc < 30 ? 'Sobrepeso' : 'Obesidade';
 
+const MAX_MEDIDAS = 20;
+const dataCurta = (iso) => `${iso.slice(8)}/${iso.slice(5, 7)}`;
+
+// Escolhe o gráfico: linha de peso, linha de IMC ou barras empilhadas (massa livre de gordura + massa gorda)
+function Grafico({ serie, medidas }) {
+  if (serie === 'peso') {
+    return <GraficoLinha unidade="kg" pontos={medidas.map((m) => ({ rotulo: dataCurta(m.data), valor: m.peso_kg }))} />;
+  }
+  if (serie === 'imc') {
+    const com = medidas.filter((m) => m.imc != null);
+    return com.length === 0
+      ? <Card><Text style={type.caption}>O IMC precisa de peso e altura.</Text></Card>
+      : <GraficoLinha unidade="" pontos={com.map((m) => ({ rotulo: dataCurta(m.data), valor: m.imc }))} />;
+  }
+  const com = medidas.filter((m) => m.massa_livre_gordura_kg != null);
+  return com.length === 0
+    ? <Card><Text style={type.caption}>A composição precisa do % de gordura. Toque em "% Gordura" acima para informar.</Text></Card>
+    : (
+      <GraficoPilha
+        dados={com.map((m) => ({ rotulo: dataCurta(m.data), a: m.massa_livre_gordura_kg, b: m.massa_gorda_kg }))}
+        legenda={[{ nome: 'Massa livre de gordura', cor: colors.accent }, { nome: 'Massa gorda', cor: colors.warning }]}
+      />
+    );
+}
+
 export default function PerfilScreen() {
-  const [form, setForm] = useState({ nome: '', idade: '', peso_kg: '', altura_cm: '', objetivo: '' });
+  const [form, setForm] = useState({ nome: '', idade: '', peso_kg: '', altura_cm: '', percentual_gordura: '', objetivo: '' });
   const [msg, setMsg] = useState({});
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
+  const [medidas, setMedidas] = useState(null);          // evolução corporal (null = carregando)
+  const [serie, setSerie] = useState('peso');             // gráfico exibido: peso | imc | composicao
+  const carregarMedidas = () => api.medidasCorporais().then(setMedidas).catch(() => setMedidas([]));
+  const [progressoes, setProgressoes] = useState(null);   // exercícios com carga registrada (null = carregando)
+  const [verProgressao, setVerProgressao] = useState(null);
   const [historico, setHistorico] = useState(null);   // últimos treinos concluídos (null = carregando)
 
   // 1) Ao abrir a tela: GET /api/perfil
@@ -37,14 +69,23 @@ export default function PerfilScreen() {
       .then((p) => p && setForm({
         nome: p.nome ?? '', objetivo: p.objetivo ?? '',
         idade: p.idade?.toString() ?? '', peso_kg: p.peso_kg?.toString() ?? '', altura_cm: p.altura_cm?.toString() ?? '',
+        percentual_gordura: p.percentual_gordura?.toString() ?? '',
       }))
       .catch((e) => setMsg({ erro: e.message }))
       .finally(() => setCarregando(false));
   }, []);
 
+  // Evolução corporal: GET /api/perfil/medidas
+  useEffect(() => { carregarMedidas(); }, []);
+
+  // Progressão de cargas do usuário: GET /api/perfil/progressao (só exercícios com registro)
+  useEffect(() => {
+    api.progressaoPerfil().then(setProgressoes).catch(() => setProgressoes([]));
+  }, []);
+
   // Últimos treinos concluídos: GET /api/sessoes/historico
   useEffect(() => {
-    api.historico(10).then(setHistorico).catch(() => setHistorico([]));
+    api.historico(30).then(setHistorico).catch(() => setHistorico([]));
   }, []);
 
   // Edição pontual: `editando` guarda o campo tocado e o valor digitado; null = diálogo fechado
@@ -59,6 +100,7 @@ export default function PerfilScreen() {
     if (valor === '') return null;                       // vazio limpa o dado
     const n = numero(valor);
     if (!Number.isFinite(n) || n <= 0) return `${def.rotulo} deve ser um número maior que zero`;
+    if (def.min && n < def.min) return `${def.rotulo} deve ser no mínimo ${def.min}`;
     if (def.inteiro && !Number.isInteger(n)) return `${def.rotulo} deve ser um número inteiro`;
     if (n > def.max) return `${def.rotulo} deve ser no máximo ${def.max}`;
     return null;
@@ -74,8 +116,10 @@ export default function PerfilScreen() {
       await api.salvarPerfil({
         nome: novo.nome, objetivo: novo.objetivo,
         idade: numero(novo.idade), peso_kg: numero(novo.peso_kg), altura_cm: numero(novo.altura_cm),
+        percentual_gordura: numero(novo.percentual_gordura),
       });
       setForm(novo);
+      carregarMedidas();
       setEditando(null);
       setMsg({ sucesso: `${CAMPOS[editando.campo].rotulo} atualizado` });
     } catch (e) {
@@ -88,6 +132,11 @@ export default function PerfilScreen() {
   const peso = numero(form.peso_kg);
   const altura = numero(form.altura_cm);
   const imc = peso && altura ? Math.round((peso / (altura / 100) ** 2) * 10) / 10 : null;
+  // Composição corporal (mesma fórmula do backend: Katch-McArdle), recalculada na hora ao editar peso ou % de gordura
+  const gordura = numero(form.percentual_gordura);
+  const mlgExata = peso && gordura ? peso * (1 - gordura / 100) : null;   // a basal usa o valor sem arredondar (igual ao backend)
+  const mlg = mlgExata ? Math.round(mlgExata * 10) / 10 : null;
+  const basal = mlgExata ? Math.round(370 + 21.6 * mlgExata) : null;
   const iniciais = form.nome.trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase() || '?';
 
   if (carregando) {
@@ -126,6 +175,7 @@ export default function PerfilScreen() {
       </Card>
 
       <View style={s.metricas}>
+        <DesfoqueVidro />
         {[
           ['peso_kg', 'Peso', formatarNumero(peso), peso ? 'kg' : undefined],
           ['altura_cm', 'Altura', formatarNumero(altura), altura ? 'cm' : undefined],
@@ -148,7 +198,103 @@ export default function PerfilScreen() {
         </View>
       </View>
 
+      <View style={s.metricas}>
+        <DesfoqueVidro />
+        <Toque
+          onPress={() => abrir('percentual_gordura')}
+          accessibilityRole="button"
+          accessibilityLabel={`% de gordura: ${formatarNumero(gordura)}${gordura ? ' por cento' : ''}. Toque para editar`}
+          style={({ pressed }) => [s.metrica, pressed && s.pressionado]}
+        >
+          <Stat label="% Gordura" value={formatarNumero(gordura)} unit={gordura ? '%' : undefined} />
+          <Text style={s.dica}>✎ editar</Text>
+        </Toque>
+        <View style={s.metrica}>
+          <Stat label="Massa livre" value={formatarNumero(mlg)} unit={mlg ? 'kg' : undefined} />
+          <Text style={[type.caption, { fontSize: 11 }]}>de gordura</Text>
+        </View>
+        <View style={s.metrica}>
+          <Stat label="Basal" value={formatarNumero(basal)} unit={basal ? 'kcal/dia' : undefined} accent={!!basal} />
+          <Text style={[type.caption, { fontSize: 11 }]}>Katch-McArdle</Text>
+        </View>
+      </View>
+
       <Banner {...msg} />
+
+      <Text style={[type.label, s.secao]}>Aparência</Text>
+      <Card style={s.aparencia}>
+        <View style={{ flex: 1 }}>
+          <Text style={type.title}>Interface vidro</Text>
+          <Text style={type.caption}>Translúcida, com desfoque e cantos discretos.</Text>
+        </View>
+        <Switch
+          value={estilo === 'vidro'}
+          onValueChange={() => { if (!trocarEstilo()) setMsg({ sucesso: 'Interface alterada. Feche e abra o app para aplicar.' }); }}
+          trackColor={{ false: colors.borderStrong, true: colors.accent }}
+          thumbColor={estilo === 'vidro' ? colors.onAccent : colors.textSecondary}
+          activeThumbColor={colors.onAccent}   // web: o react-native-web usa esta prop para o botão ligado
+          accessibilityLabel="Interface vidro"
+        />
+      </Card>
+
+      <Text style={[type.label, s.secao]}>Evolução corporal</Text>
+      {medidas === null ? (
+        <SkeletonCard linhas={3} />
+      ) : medidas.length === 0 ? (
+        <Card>
+          <Text style={type.body}>Nenhuma medida registrada ainda.</Text>
+          <Text style={[type.caption, { marginTop: spacing.xs }]}>Informe o peso acima e a evolução começa a ser registrada.</Text>
+        </Card>
+      ) : (
+        <>
+          <Chips
+            opcoes={[{ valor: 'peso', rotulo: 'Peso' }, { valor: 'imc', rotulo: 'IMC' }, { valor: 'composicao', rotulo: 'Composição' }]}
+            valor={serie}
+            onChange={setSerie}
+          />
+          <Grafico serie={serie} medidas={medidas.slice(-MAX_MEDIDAS)} />
+          {medidas.length === 1 && (
+            <Text style={[type.caption, s.dicaGrafico]}>Primeira medida registrada. Atualize peso ou % de gordura em outros dias para ver a evolução.</Text>
+          )}
+        </>
+      )}
+
+      <Text style={[type.label, s.secao]}>Progressão de cargas</Text>
+      {progressoes === null ? (
+        <SkeletonCard linhas={2} />
+      ) : progressoes.length === 0 ? (
+        <Card>
+          <Text style={type.body}>Nenhuma carga registrada ainda.</Text>
+          <Text style={[type.caption, { marginTop: spacing.xs }]}>Ajuste a carga de um exercício num treino e ele aparece aqui com a evolução.</Text>
+        </Card>
+      ) : (
+        <View style={s.historico}>
+          <DesfoqueVidro />
+          <ScrollView style={s.listaRolavel} nestedScrollEnabled>
+          {progressoes.map((p, i) => (
+            <Toque
+              key={p.id}
+              onPress={() => setVerProgressao(p)}
+              accessibilityRole="button"
+              accessibilityLabel={`${p.nome}: ${formatarNumero(p.atual_kg)} quilos. Ver progressão`}
+              style={({ pressed }) => [s.itemHistorico, i > 0 && s.separador, pressed && s.pressionado]}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={type.title} numberOfLines={1}>{p.nome}</Text>
+                <Text style={type.caption}>{p.grupo_muscular} · {p.dias_treinados} {p.dias_treinados === 1 ? 'dia' : 'dias'}</Text>
+              </View>
+              <View style={s.duracao}>
+                <Text style={s.duracaoValor}>{formatarNumero(p.atual_kg)} kg</Text>
+                <Text style={[type.caption, { color: p.variacao_kg > 0 ? colors.accent : p.variacao_kg < 0 ? colors.warning : colors.textMuted }]}>
+                  {p.dias_treinados === 1 ? 'início' : p.variacao_kg === 0 ? '=' : `${p.variacao_kg > 0 ? '▲ +' : '▼ '}${formatarNumero(p.variacao_kg)} kg`}
+                </Text>
+              </View>
+            </Toque>
+          ))}
+          </ScrollView>
+        </View>
+      )}
+      <ProgressaoModal exercicio={verProgressao} onClose={() => setVerProgressao(null)} />
 
       <Text style={[type.label, s.secao]}>Histórico de treinos</Text>
       {historico === null ? (
@@ -160,6 +306,8 @@ export default function PerfilScreen() {
         </Card>
       ) : (
         <View style={s.historico}>
+          <DesfoqueVidro />
+          <ScrollView style={s.listaRolavel} nestedScrollEnabled>
           {historico.map((h, i) => (
             <View key={h.id} style={[s.itemHistorico, i > 0 && s.separador]}>
               <View style={{ flex: 1 }}>
@@ -172,6 +320,7 @@ export default function PerfilScreen() {
               </View>
             </View>
           ))}
+          </ScrollView>
         </View>
       )}
 
@@ -215,14 +364,18 @@ const s = StyleSheet.create({
   avatarTexto: { fontSize: 20, fontWeight: '800', color: colors.onAccent },
   secao: { marginTop: spacing.lg, marginBottom: spacing.md },
   historico: {
+    ...efeitoVidroWeb, overflow: 'hidden',
     backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border,
     paddingHorizontal: spacing.lg,
   },
+  // Listas com rolagem interna: cerca de 4 linhas visíveis (~66 px cada); o resto rola dentro do cartão
+  listaRolavel: { maxHeight: 270 },
   itemHistorico: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
   separador: { borderTopWidth: 1, borderTopColor: colors.border },
   duracao: { alignItems: 'flex-end' },
   duracaoValor: { fontSize: 18, fontWeight: '800', color: colors.accent, fontVariant: ['tabular-nums'] },
   metricas: {
+    ...efeitoVidroWeb, overflow: 'hidden',
     flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1,
     borderColor: colors.border, paddingVertical: spacing.lg, marginBottom: spacing.md,
   },
@@ -231,5 +384,7 @@ const s = StyleSheet.create({
   editavel: { paddingVertical: 2, borderRadius: radius.sm },
   lapis: { fontSize: 13, color: colors.textMuted },
   dica: { fontSize: 11, color: colors.textMuted, marginTop: 4 },
+  aparencia: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  dicaGrafico: { marginTop: spacing.sm },
   divisor: { width: 1, backgroundColor: colors.border },
 });

@@ -71,7 +71,34 @@ export function NumberStepper({ label, value, onChange, step = 1, unit, min = 0,
 
 // Ajuste rápido dentro de um card, no estilo Material Design 3: item de lista de 56dp com o
 // rótulo à esquerda e, à direita, um campo "pílula" com botões tonais − / + (alvo de toque 48dp).
-export function MiniStepper({ label, value, unit, accent, onMinus, onPlus, labelMinus, labelPlus, style }) {
+// Valor do MiniStepper que também aceita digitação: tocar no número abre o teclado, e ao sair do campo
+// (ou confirmar) o valor é aplicado. Aceita vírgula ou ponto; texto inválido é descartado.
+function ValorDigitavel({ value, accent, onEditar, teclado, rotulo }) {
+  const [texto, setTexto] = useState(null);   // null = não está editando
+  const confirmar = () => {
+    if (texto == null) return;
+    const n = Number(texto.trim().replace(',', '.'));
+    setTexto(null);
+    if (texto.trim() !== '' && Number.isFinite(n)) onEditar(n);
+  };
+  return (
+    <TextInput
+      value={texto ?? String(value)}
+      onFocus={() => setTexto(String(value))}
+      onChangeText={setTexto}
+      onBlur={confirmar}
+      onSubmitEditing={confirmar}
+      keyboardType={teclado}
+      selectTextOnFocus
+      returnKeyType="done"
+      accessibilityLabel={`${rotulo}, digite o valor`}
+      style={[s.miniNumero, s.miniEntrada, accent && { color: colors.accent }, texto != null && s.miniEntradaFoco]}
+    />
+  );
+}
+
+// Com `onEditar`, o valor vira um campo de texto (`teclado` = 'decimal-pad' ou 'number-pad').
+export function MiniStepper({ label, value, unit, accent, onMinus, onPlus, labelMinus, labelPlus, onEditar, teclado = 'decimal-pad', style }) {
   const botao = (texto, onPress, rotulo) => (
     <Toque
       onPress={onPress}
@@ -91,7 +118,9 @@ export function MiniStepper({ label, value, unit, accent, onMinus, onPlus, label
       <View style={s.miniPilula}>
         {botao('−', onMinus, labelMinus)}
         <View style={s.miniValor}>
-          <Text style={[s.miniNumero, accent && { color: colors.accent }]} numberOfLines={1}>{value}</Text>
+          {onEditar
+            ? <ValorDigitavel value={value} accent={accent} onEditar={onEditar} teclado={teclado} rotulo={label} />
+            : <Text style={[s.miniNumero, accent && { color: colors.accent }]} numberOfLines={1}>{value}</Text>}
           {unit && <Text style={s.miniUnidade}>{unit}</Text>}
         </View>
         {botao('+', onPlus, labelPlus)}
@@ -108,16 +137,18 @@ const s = StyleSheet.create({
   miniRotulo: { flex: 1, paddingRight: 8, fontSize: 14, fontWeight: '500', letterSpacing: 0.25, color: colors.textSecondary },
   miniPilula: {
     flexDirection: 'row', alignItems: 'center', height: 48, paddingHorizontal: 4,
-    borderRadius: 24, borderWidth: 1, borderColor: colors.inputBorder,
+    borderRadius: radius.acao, borderWidth: 1, borderColor: colors.inputBorder,
   },
   miniBotao: {
-    width: 40, height: 40, borderRadius: 20,
+    width: 40, height: 40, borderRadius: Math.min(20, radius.acao),
     backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center',
   },
   miniBotaoPressionado: { backgroundColor: colors.accentPressed },
   miniBotaoTexto: { fontSize: 22, lineHeight: 24, fontWeight: '500', color: colors.accent },
   miniValor: { minWidth: 76, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', paddingHorizontal: 8 },
   miniNumero: { fontSize: 22, fontWeight: '500', color: colors.text, fontVariant: ['tabular-nums'] },
+  miniEntrada: { minWidth: 56, padding: 0, textAlign: 'center', ...Platform.select({ web: { outlineStyle: 'none' } }) },
+  miniEntradaFoco: { backgroundColor: colors.accentSoft, borderRadius: radius.sm },
   miniUnidade: { fontSize: 12, fontWeight: '500', color: colors.textSecondary, marginLeft: 4 },
   campo: { marginBottom: spacing.lg },
   rotulo: { ...type.label, marginBottom: spacing.sm },

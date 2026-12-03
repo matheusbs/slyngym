@@ -103,7 +103,7 @@ const s = StyleSheet.create({
   tempo: { fontSize: 40, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'], lineHeight: 46 },
   detalhe: { fontSize: 13, color: colors.textSecondary },
   botao: {
-    minWidth: 64, height: 48, paddingHorizontal: spacing.md, borderRadius: 24,
+    minWidth: 64, height: 48, paddingHorizontal: spacing.md, borderRadius: radius.acao,
     alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
   },
   botaoPrimario: { backgroundColor: colors.accent, borderColor: colors.accent },

@@ -54,9 +54,11 @@ export function useSalvamentoRapido(item, { observacao, aoCargaRegistrada, aoSal
   // ao desmontar: grava o que ainda estava esperando o debounce
   useEffect(() => () => { gravar(); }, [gravar]);
 
-  function ajustar(campo, delta) {
+  // Aplica um valor (vindo de −/+ ou digitado): respeita os limites e agenda o salvamento
+  function definir(campo, bruto) {
     const { min, max, coluna } = CAMPOS[campo];
-    const novo = Math.min(max, Math.max(min, Math.round((Number(valores[campo]) + delta) * 100) / 100));
+    const arredondado = campo === 'carga' ? Math.round(Number(bruto) * 100) / 100 : Math.round(Number(bruto));
+    const novo = Math.min(max, Math.max(min, arredondado));
     setValores((v) => ({ ...v, [campo]: novo }));
     if (coluna) pendente.current.meta = { ...pendente.current.meta, [coluna]: novo };
     else pendente.current.carga = novo;
@@ -64,5 +66,7 @@ export function useSalvamentoRapido(item, { observacao, aoCargaRegistrada, aoSal
     timer.current = setTimeout(gravar, ESPERA_MS);
   }
 
-  return { valores, ajustar };
+  const ajustar = (campo, delta) => definir(campo, Number(valores[campo]) + delta);
+
+  return { valores, ajustar, definir };
 }

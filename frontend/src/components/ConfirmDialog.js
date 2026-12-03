@@ -1,5 +1,5 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { colors, spacing, touch } from '../theme';
+import { colors, radius, spacing, touch } from '../theme';
 import { AdaptiveModal } from './AdaptiveModal';
 import { Toque } from './Toque';
 
@@ -45,7 +45,7 @@ const s = StyleSheet.create({
   mensagem: { fontSize: 14, lineHeight: 20, letterSpacing: 0.25, color: colors.textSecondary, marginTop: spacing.lg },
   acoes: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.xl },
   acao: {
-    minHeight: touch.min, minWidth: 64, paddingHorizontal: spacing.md, borderRadius: 24,
+    minHeight: touch.min, minWidth: 64, paddingHorizontal: spacing.md, borderRadius: radius.acao,
     alignItems: 'center', justifyContent: 'center',
   },
   acaoHover: { backgroundColor: colors.hover },

@@ -1,14 +1,18 @@
 // Layout raiz (Expo Router): provedores globais, estilos da web e o cronômetro de descanso, que
 // fica por cima de qualquer tela. As telas ficam em src/screens; aqui só montamos as rotas.
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
-import { Stack } from 'expo-router';
+import { Platform, View } from 'react-native';
+import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { CronometroDescanso } from '../components';
+import { CronometroDescanso, FundoVidro } from '../components';
 import { AppProvider, useApp } from '../state/AppContext';
-import { colors, esquema } from '../theme';
+import { colors, esquema, fundoTela } from '../theme';
+
+// Tema da navegação: no estilo vidro o fundo das telas é transparente, então o fundo padrão da
+// biblioteca (cinza claro) também precisa ser transparente para o FundoVidro aparecer
+const temaNavegacao = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: fundoTela, card: fundoTela } };
 
 // Web: idioma da página, esquema de cor e estilos globais que o react-native-web não cobre:
 // anel de foco visível só na navegação por teclado (WCAG 2.4.7) e respeito a "reduzir movimento"
@@ -42,8 +46,13 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />
-        <DescansoGlobal />
+        <View style={{ flex: 1, backgroundColor: colors.bg }}>
+          <FundoVidro />
+          <ThemeProvider value={temaNavegacao}>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: fundoTela } }} />
+          </ThemeProvider>
+          <DescansoGlobal />
+        </View>
         <StatusBar style={esquema === 'dark' ? 'light' : 'dark'} />
       </AppProvider>
     </SafeAreaProvider>

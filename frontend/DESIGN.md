@@ -124,3 +124,16 @@ depois que todas as telas migraram.
 - **Destrutivo:** sempre `ghost`/`danger`, no fim da tela, longe da ação principal.
 - **Futuro (aguardando aprovação):** cronômetro de descanso em `display` fixo no rodapé e checklist
   de séries com `Card highlight` ao concluir.
+
+## Estilo "Vidro" (glassmorphism)
+
+Alternativa à interface clássica, escolhida no Perfil (seção Aparência). Vive nos mesmos tokens de `src/theme/`:
+
+- `estilo` / `vidro`: qual está ativo, lido do aparelho ao abrir o app (`preferencias.js` no celular, `preferencias.web.js` na web). `trocarEstilo()` grava a outra opção e recarrega.
+- Paletas `vidroEscura` e `vidroClara` em `paletas.js`: superfícies em `rgba` (translúcidas), bordas brancas finas e acento azul-claro (`#A5C8FF` no escuro, `#1F4FD8` no claro).
+- Raios menores: `sm 2 · md 4 · lg 6 · xl 8 · botao 4`. Controles que no clássico são pílulas usam `radius.acao` e `radius.indicador`; evite números fixos de `borderRadius`.
+- `fundoTela`: no vidro é transparente, para o `FundoVidro` (base + três manchas de cor desfocadas, atrás de tudo) aparecer. Use `fundoTela` no fundo de telas e `colors.bg` só como cor base.
+- Desfoque: web usa `backdrop-filter` (`efeitoVidroWeb`); celular usa o `BlurView` do `expo-blur` (componentes `Vidro` e `DesfoqueVidro`). `Card` e `AdaptiveModal` já aplicam.
+- A navegação (`ThemeProvider` em `app/_layout.js`) também precisa de fundo transparente, senão aparece o cinza padrão da biblioteca.
+- Texto sobre vidro depende do fundo atrás; ao criar telas novas, confira o contraste (mínimo 4,5:1) com as manchas de cor.
+- Na web, as telas que perdem o foco continuam montadas (abas) ou por baixo (pilha). Como o fundo do vidro é transparente, o `ScreenContainer` as esconde (`display: none`) quando não estão em foco. Toda tela nova deve usar o `ScreenContainer`, senão a tela anterior aparece atrás dela.

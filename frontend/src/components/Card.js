@@ -1,12 +1,13 @@
 import { Platform, StyleSheet, View } from 'react-native';
-import { colors, elevacao, radius, spacing } from '../theme';
+import { colors, efeitoVidroWeb, elevacao, radius, spacing, vidro } from '../theme';
+import { DesfoqueVidro } from './Vidro';
 import { Toque } from './Toque';
 
 // Card base, com a superfície da plataforma: elevação (Android/Material 3), borda fina com
 // sombra leve (iOS) e borda com hover (web). Com onPress vira pressável; highlight = borda accent.
 export function Card({ children, onPress, highlight, style, accessibilityLabel }) {
-  const estilo = [s.card, highlight && s.highlight, style];
-  if (!onPress) return <View style={estilo}>{children}</View>;
+  const estilo = [s.card, vidro && s.vidro, efeitoVidroWeb, highlight && s.highlight, style];
+  if (!onPress) return <View style={estilo}><DesfoqueVidro />{children}</View>;
   return (
     <Toque
       onPress={onPress}
@@ -14,6 +15,7 @@ export function Card({ children, onPress, highlight, style, accessibilityLabel }
       hoverStyle={s.hover}
       style={({ pressed }) => [...estilo, pressed && Platform.OS !== 'ios' && s.pressionado]}
     >
+      <DesfoqueVidro />
       {children}
     </Toque>
   );
@@ -33,6 +35,7 @@ const s = StyleSheet.create({
     padding: spacing.lg,
     marginBottom: spacing.md,
   },
+  vidro: { overflow: 'hidden', borderWidth: 1, borderColor: colors.border, ...elevacao(2) },
   highlight: { borderWidth: 1.5, borderColor: colors.accent },
   hover: { backgroundColor: colors.surfaceRaised, borderColor: colors.borderStrong },
   pressionado: { backgroundColor: colors.surfaceRaised },

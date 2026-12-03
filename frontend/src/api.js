@@ -36,6 +36,8 @@ async function req(caminho, { metodo = 'GET', corpo } = {}) {
 export const api = {
   // Perfil
   perfil: () => req('/perfil'),
+  medidasCorporais: () => req('/perfil/medidas'),
+  progressaoPerfil: () => req('/perfil/progressao'),
   salvarPerfil: (dados) => req('/perfil', { metodo: 'PUT', corpo: dados }),
 
   // Tipos de treino
@@ -46,6 +48,7 @@ export const api = {
 
   // Exercícios
   exercicios: () => req('/exercicios'),
+  progressao: (id) => req(`/exercicios/${id}/progressao`),
   criarExercicio: (dados) => req('/exercicios', { metodo: 'POST', corpo: dados }),
   removerExercicio: (id) => req(`/exercicios/${id}`, { metodo: 'DELETE' }),
 
