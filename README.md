@@ -20,14 +20,14 @@ Capturas da versão web (interface Vidro) com dados fictícios de exemplo.
 
 A pipeline **Deploy GitHub Pages** (`.github/workflows/deploy-pages.yml`) publica o site de dois jeitos:
 
-- **Automático:** a cada push na `main`, depois que o *Backend CI* e o *Mobile CI* daquele commit terminam **sem falha** (se alguma falhar ou ainda estiver rodando, não publica). A URL da API vem da variável de repositório `API_URL` (Settings → Secrets and variables → Actions → Variables).
+- **Automático:** a cada push na `main`, depois que o *Backend CI* e o *Mobile CI* daquele commit terminam **sem falha** (se alguma falhar ou ainda estiver rodando, não publica). A URL da API vem da variável `API_URL` do environment `SlynGymSecret` (Settings → Environments → Environment variables).
 - **Manual:** *Actions → Deploy GitHub Pages → Run workflow*, informando a URL da API.
 
 Primeira vez:
 
 1. Em **Settings → Pages**, escolha *Source: GitHub Actions* (uma vez).
 2. Hospede o backend em outro lugar, com HTTPS (o Pages só serve arquivos estáticos) e libere o endereço do site em `CORS_ORIGIN`.
-3. Crie a variável `API_URL` (ex.: `https://sua-api.exemplo.com/api`, terminando em `/api`) ou rode a pipeline à mão informando a URL. A URL vira parte do JavaScript público: nunca ponha token nela.
+3. Crie a variável `API_URL` no environment `SlynGymSecret` (ex.: `https://sua-api.exemplo.com/api`, terminando em `/api`) ou rode a pipeline à mão informando a URL. A URL vira parte do JavaScript público: nunca ponha token nela.
 
 A pipeline roda lint e testes, gera o site com `expo export` e publica em `https://USUARIO.github.io/NOME-DO-REPOSITORIO/`.
 O app não tem login: não aponte o site para uma API com dados pessoais.

@@ -3,7 +3,7 @@
 # Dois jeitos de disparar:
 #   1. AUTOMÁTICO: quando o "Backend CI" ou o "Mobile CI" termina num push na main, o job "verificar" confere se TODAS as
 #      pipelines daquele commit terminaram sem falha; só então o site é publicado. A URL da API vem da variável do
-#      repositório API_URL (Settings -> Secrets and variables -> Actions -> Variables).
+#      environment SlynGymSecret (Settings -> Environments -> SlynGymSecret -> Environment variables).
 #   2. MANUAL: aba Actions -> "Deploy GitHub Pages" -> Run workflow (informe a URL da API).
 #
 # ANTES DO PRIMEIRO USO: em Settings -> Pages, escolha "Source: GitHub Actions".
@@ -35,11 +35,6 @@ concurrency:
 # Mínimo para todos os jobs; cada job pede o que mais precisar
 permissions:
   contents: read
-
-env:
-  # Disparo manual usa o que foi digitado; o automático usa a variável do repositório
-  # (a URL pública do backend de demonstração é só o valor padrão: troque pela sua em API_URL)
-  API_URL: ${{ inputs.api_url || vars.API_URL || 'https://slyngym.onrender.com/api' }}
 
 jobs:
   # Porta de entrada do disparo automático: só segue se foi um push na main e nenhuma pipeline do commit falhou
@@ -84,6 +79,11 @@ jobs:
     if: needs.verificar.outputs.liberado == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # As variáveis deste environment só chegam a este job; regras de proteção dele (revisores, só a main) valem antes de rodar
+    environment: SlynGymSecret
+    env:
+      # Disparo manual usa o que foi digitado; o automático usa a variável API_URL do environment (não é segredo: a URL fica no JavaScript público do site)
+      API_URL: ${{ inputs.api_url || vars.API_URL }}
     defaults:
       run:
         working-directory: frontend
