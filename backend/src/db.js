@@ -136,6 +136,18 @@ if (!colunas.includes('ativo')) db.exec('ALTER TABLE treino_exercicios ADD COLUM
 if (!db.prepare('PRAGMA table_info(exercicios)').all().some((c) => c.name === 'ativo'))
   db.exec('ALTER TABLE exercicios ADD COLUMN ativo INTEGER NOT NULL DEFAULT 1');
 
+// Migração: treinos feitos offline chegam com um identificador gerado no aparelho (origem_id). O índice único
+// faz o reenvio da mesma sessão (rede caiu antes da resposta) ser reconhecido em vez de duplicado.
+if (!db.prepare('PRAGMA table_info(sessoes_treino)').all().some((c) => c.name === 'origem_id'))
+  db.exec('ALTER TABLE sessoes_treino ADD COLUMN origem_id TEXT');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sessoes_origem ON sessoes_treino(origem_id) WHERE origem_id IS NOT NULL');
+
+// Migração: treinos feitos offline chegam com um identificador gerado no aparelho (origem_id). O índice único
+// faz o reenvio da mesma sessão (a rede caiu antes da resposta) ser reconhecido em vez de duplicado.
+if (!db.prepare('PRAGMA table_info(sessoes_treino)').all().some((c) => c.name === 'origem_id'))
+  db.exec('ALTER TABLE sessoes_treino ADD COLUMN origem_id TEXT');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sessoes_origem ON sessoes_treino(origem_id) WHERE origem_id IS NOT NULL');
+
 // Migração: só um tipo de treino fica ativo por vez (índice único parcial garante). Bancos antigos ativam o tipo
 // do último treino concluído; sem histórico, o primeiro tipo que já tem treino.
 const colunasTipos = db.prepare('PRAGMA table_info(tipos_treino)').all().map((c) => c.name);

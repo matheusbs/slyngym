@@ -78,6 +78,9 @@ app.use('/api/treinos', treinos);
 app.use('/api/treino-exercicios', treinoExercicios);
 app.use('/api/sessoes', sessoes);
 
+// Rota inexistente: responde em JSON, como o resto da API (em vez da página HTML padrão do Express)
+app.use((req, res) => res.status(404).json({ erro: 'Rota não encontrada' }));
+
 // Tratamento central de erros (ex.: nome duplicado, registro em uso)
 app.use((err, req, res, next) => {
   // Erros "esperados" lançados pelas rotas (validação, não encontrado, conflito)

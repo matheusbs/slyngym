@@ -6,7 +6,7 @@ import { db, transacao } from '../db.js';
 import { ErroHttp } from '../erros.js';
 import { SERIES, SERIES_COM_NOME, SESSAO, TREINOS } from '../queries.js';
 import { estatisticasDoHistorico } from '../servicos/estatisticas.js';
-import { recomendar, registrarSerie } from '../servicos/sessoes.js';
+import { importarSessao, recomendar, registrarSerie } from '../servicos/sessoes.js';
 import { exigirExistente, limiteDe } from '../validacao.js';
 
 const router = Router();
@@ -57,6 +57,13 @@ router.get('/historico', (req, res) => {
 // GET /api/sessoes/estatisticas?semanas=8 -> treinos por semana, tempo médio e volume total do período
 router.get('/estatisticas', (req, res) => {
   res.json(estatisticasDoHistorico(limiteDe(req.query.semanas, 8, 52)));
+});
+
+// POST /api/sessoes/importar { origem_id, treino_id, iniciado_em, finalizado_em, series: [...] }
+// Recebe um treino concluído sem conexão. Idempotente: 201 na primeira vez, 200 se o origem_id já foi importado.
+router.post('/importar', (req, res) => {
+  const r = importarSessao(req.body ?? {});
+  res.status(r.criada ? 201 : 200).json({ ...buscarSessao(r.id), descartadas: r.descartadas });
 });
 
 // GET /api/sessoes/:id -> a sessão com as séries já executadas, também agrupadas por exercício
