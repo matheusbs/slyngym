@@ -7,6 +7,16 @@ updates:
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
+    # Quem define estas versões é o Expo SDK: elas só sobem junto com ele (npx expo install --fix).
+    # Um PR isolado quebra o npm ci (ex.: react-dom 19.3.1 exige react ^19.3.1, mas o SDK fixa react 19.3.0).
+    # eslint 10: o eslint-plugin-react do eslint-config-expo ainda chama context.getFilename() (removido), e o lint quebra.
+    ignore:
+      - dependency-name: react
+      - dependency-name: react-dom
+      - dependency-name: react-native
+      - dependency-name: react-native-web
+      - dependency-name: eslint
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
