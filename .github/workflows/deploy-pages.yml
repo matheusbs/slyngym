@@ -1,0 +1,100 @@
+# Deploy manual do app web (Expo / React Native Web) no GitHub Pages.
+# Disparo: aba Actions -> "Deploy GitHub Pages" -> Run workflow (informe a URL da API).
+#
+# ANTES DO PRIMEIRO USO: em Settings -> Pages, escolha "Source: GitHub Actions".
+#
+# O GitHub Pages só serve arquivos estáticos: o BACKEND (API + SQLite) NÃO vai junto.
+# Ele precisa estar hospedado em outro lugar, com HTTPS, e a URL dele é o `api_url`.
+# O backend deve liberar este site em CORS_ORIGIN (ex.: https://SEU-USUARIO.github.io).
+name: Deploy GitHub Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: 'URL da API com HTTPS, terminando em /api (ex.: https://slyngym-api.onrender.com/api)'
+        required: true
+        type: string
+
+# Só um deploy por vez; um novo disparo espera o atual terminar (não cancela um deploy no meio)
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  construir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      # Não publica o que não passa na validação do app
+      - run: npx eslint src --max-warnings 0
+      - run: npm test
+
+      # A URL da API vem do disparo manual. Passa por variável de ambiente (não é colada no script).
+      - name: Validar a URL da API
+        env:
+          API_URL: ${{ inputs.api_url }}
+        run: |
+          case "$API_URL" in
+            https://*) ;;
+            *) echo "::error::A URL da API precisa começar com https:// (o site do Pages é HTTPS e o navegador bloqueia chamadas http)."; exit 1 ;;
+          esac
+
+      # O Pages publica em https://USUARIO.github.io/NOME-DO-REPOSITORIO/: o Expo Router precisa
+      # do prefixo no export. Ajusta só na pipeline, sem mexer no app.json do projeto.
+      - name: Definir o caminho base do site
+        run: |
+          node -e "
+            const fs = require('fs');
+            const app = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+            app.expo.experiments = { ...app.expo.experiments, baseUrl: '/' + process.env.GITHUB_REPOSITORY.split('/')[1] };
+            fs.writeFileSync('app.json', JSON.stringify(app, null, 2));
+          "
+          grep baseUrl app.json
+
+      - name: Gerar o site estático
+        env:
+          EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+          EXPO_NO_TELEMETRY: '1'
+          CI: '1'
+        run: npx expo export --platform web --output-dir dist
+
+      # Site de página única: links diretos (ex.: /treinos/2) caem no 404.html, que é o mesmo app
+      - name: Fallback para links diretos e desligar o Jekyll
+        run: |
+          cp dist/index.html dist/404.html
+          touch dist/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+
+  publicar:
+    needs: construir
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write      # publicar no Pages
+      id-token: write   # o deploy-pages confirma a origem da publicação
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

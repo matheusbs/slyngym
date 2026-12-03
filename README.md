@@ -16,6 +16,17 @@ Capturas da versão web (interface Vidro) com dados fictícios de exemplo.
 
 ![Aba Perfil: indicadores, evolução corporal e progressão de cargas](docs/imagens/perfil.png)
 
+## Publicar o app no GitHub Pages
+
+A pipeline **Deploy GitHub Pages** (`.github/workflows/deploy-pages.yml`) só roda quando disparada à mão:
+
+1. Em **Settings → Pages**, escolha *Source: GitHub Actions* (uma vez).
+2. Hospede o backend em outro lugar, com HTTPS (o Pages só serve arquivos estáticos) e libere o endereço do site em `CORS_ORIGIN`.
+3. Em **Actions → Deploy GitHub Pages → Run workflow**, informe a URL da API (ex.: `https://sua-api.exemplo.com/api`).
+
+A pipeline roda lint e testes, gera o site com `expo export` e publica em `https://USUARIO.github.io/NOME-DO-REPOSITORIO/`.
+O app não tem login: não aponte o site para uma API com dados pessoais.
+
 ## Como rodar
 
 Requer **Node.js 22.13+** (o banco usa o SQLite nativo do Node, sem instalar nada a mais).
