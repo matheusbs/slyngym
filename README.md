@@ -4,6 +4,18 @@ App de exemplo para uma aula de desenvolvimento web e integração frontend ↔ 
 planeja e executa treinos de academia (perfil, tipos de treino, catálogo de exercícios,
 séries, repetições, cargas, descansos e histórico de treinos).
 
+## Telas
+
+Capturas da versão web (interface Vidro) com dados fictícios de exemplo.
+
+| Treinar | Treinos |
+|---|---|
+| ![Aba Treinar: treino do dia recomendado e histórico](docs/imagens/treinar.png) | ![Aba Treinos: planejamento dos treinos](docs/imagens/treinos.png) |
+| **Exercícios** | **Tipos** |
+| ![Aba Exercícios: catálogo com busca e filtro](docs/imagens/exercicios.png) | ![Aba Tipos: tipos de treino e divisões](docs/imagens/tipos.png) |
+
+![Aba Perfil: indicadores, evolução corporal e progressão de cargas](docs/imagens/perfil.png)
+
 ## Como rodar
 
 Requer **Node.js 22.13+** (o banco usa o SQLite nativo do Node, sem instalar nada a mais).
@@ -30,8 +42,8 @@ npm install
 npm run web          # app em http://localhost:8081
 ```
 
-O banco `backend/academia.db` é criado na primeira execução com dados de exemplo
-(tipos Full Body/AB/ABC, 21 exercícios, Treino A e Treino B). Para recomeçar do zero, apague o arquivo.
+O banco local é criado na primeira execução com dados de exemplo
+(tipos Full Body/AB/ABC, 21 exercícios, Treino A e Treino B). Para recomeçar do zero, apague o arquivo do banco.
 Bancos criados em versões anteriores são atualizados sozinhos ao iniciar o servidor (novas tabelas e colunas).
 
 ## O que o app faz
@@ -115,7 +127,7 @@ Todo treino pertence a um **tipo** e ocupa uma das **sessões** (divisões A, B,
 - **Excluir grupo**: na aba **Treinos**, cada grupo (tipo) tem o botão **Excluir grupo**, que apaga de uma vez o grupo e todos os treinos dele (`DELETE /api/tipos-treino/:id/grupo`), com confirmação. Isso apaga também exercícios, cargas e histórico desses treinos e o próprio tipo; se era o ativo, o primeiro que sobrar assume. Recusa (409) se houver treino do grupo em andamento.
 
 ### Popular o banco com uma simulação
-Na pasta `backend`, `npm run popular` guarda uma cópia do banco (`backups/academia.backup-AAAA-MM-DD-HHMMSS.db`), apaga tudo e recria: perfil, 13 medidas corporais (12 semanas), 30 exercícios, 3 tipos (AB ativo), 6 treinos e 8 semanas de treinos feitos do AB, com as cargas subindo em degraus. A simulação é repetível (mesma semente), com datas relativas a hoje.
+Na pasta `backend`, `npm run popular` guarda uma cópia do banco atual (pasta `backups/`, fora do Git), apaga tudo e recria: perfil, 13 medidas corporais (12 semanas), 30 exercícios, 3 tipos (AB ativo), 6 treinos e 8 semanas de treinos feitos do AB, com as cargas subindo em degraus. A simulação é repetível (mesma semente), com datas relativas a hoje.
 
 ### Desempenho
 - A progressão de cargas usa 3 consultas agrupadas no SQLite (antes: 2 por exercício). Medido no banco simulado: 13,8 ms → 2,4 ms.
@@ -135,17 +147,14 @@ Os testes do backend sobem o servidor de verdade, com um banco SQLite temporári
 por arquivo, e conversam com ele por HTTP; nada do código do servidor é simulado. Cada teste que mexe em
 estado monta o próprio cenário, então a ordem não importa.
 
-### Segurança da API
+### Segurança
 
-- Por padrão a API escuta só em `127.0.0.1` (ninguém na rede alcança) e recusa `Host` que não seja local (DNS rebinding).
-- CORS restrito ao app web (`http://localhost:8081`); outras origens via `CORS_ORIGIN` (separadas por vírgula).
-- Para usar no celular: `HOST=0.0.0.0 API_TOKEN=um-segredo npm run dev` no backend e `EXPO_PUBLIC_API_TOKEN=um-segredo` no app. Com `API_TOKEN`, toda rota exige `Authorization: Bearer`, menos `/api/health`.
-- Cabeçalhos de segurança com `helmet` e limite de requisições por IP (`RATE_LIMIT_MAX`, padrão 300 por minuto; excedeu = 429).
-- **O `EXPO_PUBLIC_API_TOKEN` vai embutido no código do app**: quem abre o app web ou descompila o aplicativo lê o token. Serve para rede local e aula, não é segredo em produção.
-- **Produção:** `NODE_ENV=production`, instalar com `npm ci`, backend em `127.0.0.1` atrás de um proxy reverso com HTTPS (Caddy ou Nginx) e `TRUST_PROXY=1`; no app, `EXPO_PUBLIC_API_URL=https://...`. O token fixo deve dar lugar a login por usuário.
-- Cópias do banco (`npm run popular`) ficam em `backend/backups/` (fora do Git, sem criptografia): apague as antigas ou guarde-as em local protegido.
-- No celular, o servidor do Metro roda com `--localhost` por padrão (só este computador); para abrir no aparelho, suba-o sem essa opção só durante o teste.
-- Sem login por usuário: o app é de uso pessoal. Para vários usuários seria preciso autenticação e dados separados por conta.
+- A API é pensada para uso local: por padrão só aceita conexões do próprio computador.
+- CORS restrito ao app web, cabeçalhos de segurança (`helmet`) e limite de requisições por IP.
+- Autenticação opcional por token e demais ajustes de rede são configurados por variáveis de ambiente do backend.
+- Entradas são validadas no servidor e as consultas SQL são parametrizadas.
+- O app é de uso pessoal, sem login por usuário. **Não publique a API na internet no estado atual**: antes disso, seria preciso autenticação por usuário, HTTPS e revisão de configuração.
+- Não versione bancos de dados, backups nem arquivos `.env` (já ignorados pelo `.gitignore`).
 
 ### Robustez da API
 
@@ -273,26 +282,6 @@ curl -X POST http://localhost:3001/api/treino-exercicios/1/cargas -H "Content-Ty
 
 No Windows, o `curl` do Git Bash pode enviar acentos fora de UTF-8 e corromper o texto gravado.
 Para corpos com acentos, prefira um script Node (`fetch`) ou o próprio app.
-
-## Pontos para mostrar na aula
-
-1. **CORS**: comente `app.use(cors({ ... }))` em `server.js` e veja o navegador bloquear as requisições.
-2. **Ida e volta de uma requisição**: marque uma série no treino e acompanhe o `POST` na aba Network do navegador e no log do terminal do backend.
-3. **Validação nos dois lados**: o frontend só deixa ajustar números inteiros, mas a API também valida (`400`) — envie um `curl` com `"repeticoes": "8-12"`.
-4. **Integridade referencial**: tente excluir o tipo "AB"; a chave estrangeira impede e a API responde `409`. Já ao excluir um treino, o `ON DELETE CASCADE` leva junto sessões, séries e cargas.
-5. **Dados derivados**: a "última carga" vem de uma subconsulta SQL; a duração do treino é calculada no SQL (`julianday`); o IMC é calculado só no frontend.
-6. **Regra de negócio no servidor**: a recomendação do treino do dia mora em `backend/src/servicos/sessoes.js`, separada das rotas (que só traduzem HTTP); o frontend só mostra o que a API devolve.
-7. **Estado que sobrevive ao recarregar**: o treino em andamento fica no banco, não só na memória do app; ao abrir, o app consulta `/api/sessoes/treinar` e retoma. Já o cronômetro de descanso é só do frontend e não sobrevive ao recarregar.
-8. **Debounce**: os botões −/+ respondem na hora e só chamam a API depois de uma pausa, agrupando vários toques numa única requisição. Veja `useSalvamentoRapido`: ele também grava o que estiver pendente se a tela for fechada.
-9. **Atualização parcial**: `PUT /api/treino-exercicios/:id` altera só os campos enviados, evitando que mexer em um campo sobrescreva os outros.
-10. **Migração de banco**: veja em `db.js` como colunas e tabelas novas são adicionadas a um banco já existente sem perder dados. A normalização das repetições roda uma vez só, controlada por `PRAGMA user_version`, dentro de uma transação.
-11. **Transações e índices**: `transacao()` em `db.js` agrupa operações (ex.: descartar a sessão aberta e criar a nova). Compare uma consulta com e sem índice usando `EXPLAIN QUERY PLAN`.
-12. **Concorrência e idempotência**: dê dois cliques rápidos numa série. O app ignora o segundo (`useAcaoUnica`) e a API só aceita a série cujo `numero` é o esperado.
-    Bônus: erros esperados são lançados com `throw new ErroHttp(409, '...')` e tratados num só lugar (`server.js`), em vez de `res.status(...)` espalhado.
-13. **Performance no React**: o cronômetro do treino é um componente isolado (só ele re-renderiza a cada segundo) e `ItemExercicio` usa `React.memo`. Mostre o antes e depois no React DevTools Profiler.
-14. **Robustez da camada de integração**: `api.js` tem timeout de 10 s e mensagens claras para falha de rede. Derrube o backend e veja o aviso no app.
-15. **Mesmo código, várias plataformas**: `npm run android` / `npm run ios` com Expo Go
-    (ajuste `EXPO_PUBLIC_API_URL` para o IP da máquina, ex.: `http://192.168.0.10:3001/api`).
 
 ## Ideias de exercícios para os alunos
 
