@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false   # o CI só lê o código: o token não fica no disco
 
       - name: Node.js com cache do npm
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22          # node:sqlite exige Node >= 22.13 (veja "engines" no backend/package.json)
           cache: npm
