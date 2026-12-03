@@ -1,0 +1,59 @@
+# CI do app: Expo / React Native Web em JavaScript, com ESLint e testes com node:test.
+# Só roda quando algo do frontend muda.
+name: Mobile CI
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/mobile-ci.yml'
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/mobile-ci.yml'
+
+# Novo commit no mesmo PR/branch cancela a execução anterior ainda em andamento
+concurrency:
+  group: mobile-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend   # monorepo: os comandos rodam na pasta do app
+    env:
+      CI: 'true'                      # sem prompts interativos
+      EXPO_NO_TELEMETRY: '1'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Node.js com cache do npm
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      # Lint antes dos testes, para falhar rápido. O projeto é JavaScript: não há TypeScript (tsc) para validar.
+      - name: Lint
+        # >>> Troque pelo seu script se preferir (ex.: npm run lint, que chama "expo lint").
+        # --max-warnings 0 faz qualquer aviso falhar o CI.
+        run: npx eslint src --max-warnings 0
+
+      - name: Testes
+        # >>> Troque pelo script exato do seu package.json. Hoje "test" é:
+        #     node --test "testes/*.test.js"
+        # O executor roda e termina sozinho: não fica em modo watch nem espera interação.
+        run: npm test

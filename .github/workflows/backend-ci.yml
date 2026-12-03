@@ -1,0 +1,63 @@
+# CI do backend: API Express 5 em JavaScript com SQLite nativo (node:sqlite) e testes com node:test.
+# Só roda quando algo do backend muda.
+name: Backend CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-ci.yml'
+
+# Novo commit no mesmo PR/branch cancela a execução anterior ainda em andamento
+concurrency:
+  group: backend-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read   # o CI só lê o código
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend   # monorepo: os comandos rodam na pasta do backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Node.js com cache do npm
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22          # node:sqlite exige Node >= 22.13 (veja "engines" no backend/package.json)
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      # Instala exatamente o que está no package-lock.json (falha se ele estiver fora de sincronia)
+      - name: Instalar dependências
+        run: npm ci
+
+      # Não há passo de migrations/generate: o projeto não usa ORM, e o schema do SQLite é criado
+      # pelo próprio backend/src/db.js na primeira conexão.
+
+      - name: Testes (um arquivo por vez, sem watch)
+        # >>> Troque pelo script exato do seu package.json. Hoje "test" é:
+        #     node --test "testes/*.test.js"
+        # --test-concurrency=1 roda um arquivo de teste por vez, evitando SQLITE_BUSY ("database is locked")
+        # caso algum teste passe a compartilhar o mesmo arquivo de banco. Hoje cada arquivo usa um banco
+        # temporário próprio, então isso é só uma garantia extra.
+        run: npm test -- --test-concurrency=1
+        env:
+          CI: 'true'
+          NODE_ENV: test
+          DB_PATH: ${{ runner.temp }}/slyngym-ci.db   # banco de teste descartável (o padrão é backend/academia.db)
+          RATE_LIMIT_MAX: '100000'                    # o limite de requisições da API não interfere nos testes
+          # Não defina API_TOKEN: os testes de segurança sobem o servidor com o token que precisam.
+          # >>> Outras variáveis de teste (sem segredos reais) entram aqui.
