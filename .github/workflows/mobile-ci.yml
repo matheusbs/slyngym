@@ -35,6 +35,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false   # o CI só lê o código: o token não fica no disco
 
       - name: Node.js com cache do npm
         uses: actions/setup-node@v4
@@ -45,6 +47,10 @@ jobs:
 
       - name: Instalar dependências
         run: npm ci
+
+      # Dependências de produção com vulnerabilidade alta ou crítica conhecida derrubam o CI
+      - name: Auditoria de dependências
+        run: npm audit --omit=dev --audit-level=high
 
       # Lint antes dos testes, para falhar rápido. O projeto é JavaScript: não há TypeScript (tsc) para validar.
       - name: Lint

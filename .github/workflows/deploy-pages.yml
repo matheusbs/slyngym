@@ -1,14 +1,25 @@
-# Deploy manual do app web (Expo / React Native Web) no GitHub Pages.
-# Disparo: aba Actions -> "Deploy GitHub Pages" -> Run workflow (informe a URL da API).
+# Deploy do app web (Expo / React Native Web) no GitHub Pages.
+#
+# Dois jeitos de disparar:
+#   1. AUTOMÁTICO: quando o "Backend CI" ou o "Mobile CI" termina num push na main, o job "verificar" confere se TODAS as
+#      pipelines daquele commit terminaram sem falha; só então o site é publicado. A URL da API vem da variável do
+#      repositório API_URL (Settings -> Secrets and variables -> Actions -> Variables).
+#   2. MANUAL: aba Actions -> "Deploy GitHub Pages" -> Run workflow (informe a URL da API).
 #
 # ANTES DO PRIMEIRO USO: em Settings -> Pages, escolha "Source: GitHub Actions".
 #
 # O GitHub Pages só serve arquivos estáticos: o BACKEND (API + SQLite) NÃO vai junto.
-# Ele precisa estar hospedado em outro lugar, com HTTPS, e a URL dele é o `api_url`.
-# O backend deve liberar este site em CORS_ORIGIN (ex.: https://SEU-USUARIO.github.io).
+# Ele precisa estar hospedado em outro lugar, com HTTPS. O backend deve liberar este site em CORS_ORIGIN
+# (ex.: https://SEU-USUARIO.github.io).
+#
+# A URL da API vira parte do JavaScript público do site: nunca ponha segredo (token) nela.
 name: Deploy GitHub Pages
 
 on:
+  workflow_run:
+    workflows: ['Backend CI', 'Mobile CI']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       api_url:
@@ -21,11 +32,56 @@ concurrency:
   group: pages
   cancel-in-progress: false
 
+# Mínimo para todos os jobs; cada job pede o que mais precisar
 permissions:
   contents: read
 
+env:
+  # Disparo manual usa o que foi digitado; o automático usa a variável do repositório
+  # (a URL pública do backend de demonstração é só o valor padrão: troque pela sua em API_URL)
+  API_URL: ${{ inputs.api_url || vars.API_URL || 'https://slyngym.onrender.com/api' }}
+
 jobs:
+  # Porta de entrada do disparo automático: só segue se foi um push na main e nenhuma pipeline do commit falhou
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read   # listar as execuções das outras pipelines do mesmo commit
+    outputs:
+      liberado: ${{ steps.porta.outputs.liberado }}
+      commit: ${{ steps.porta.outputs.commit }}
+    steps:
+      - id: porta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENTO: ${{ github.event_name }}
+          # Valores vindos do evento ficam em variáveis de ambiente (nunca coladas direto no script)
+          ORIGEM: ${{ github.event.workflow_run.event }}
+          CONCLUSAO: ${{ github.event.workflow_run.conclusion }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [ "$EVENTO" = "workflow_dispatch" ]; then
+            echo "liberado=true" >> "$GITHUB_OUTPUT"; echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+          if [ "$ORIGEM" != "push" ] || [ "$CONCLUSAO" != "success" ]; then
+            echo "::notice::Sem deploy: origem=$ORIGEM, conclusão=$CONCLUSAO (só push na main com pipeline verde publica)."
+            echo "liberado=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # Todas as execuções das pipelines de CI deste commit (cada uma só roda se mexeu nos arquivos dela)
+          execucoes=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$COMMIT&event=push" \
+            --jq '[.workflow_runs[] | select(.name == "Backend CI" or .name == "Mobile CI")] | map(.status + ":" + (.conclusion // "-")) | .[]')
+          echo "Execuções de CI do commit: $(echo "$execucoes" | tr '\n' ' ')"
+          if echo "$execucoes" | grep -qv '^completed:success$'; then
+            echo "::notice::Há pipeline em andamento ou com falha neste commit: sem deploy agora (a última a terminar dispara de novo)."
+            echo "liberado=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "liberado=true" >> "$GITHUB_OUTPUT"
+
   construir:
+    needs: verificar
+    if: needs.verificar.outputs.liberado == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -33,6 +89,9 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verificar.outputs.commit }}   # exatamente o commit que passou nas pipelines
+          persist-credentials: false                   # o token do checkout não fica no disco durante o build
 
       - uses: actions/setup-node@v4
         with:
@@ -46,14 +105,12 @@ jobs:
       - run: npx eslint src --max-warnings 0
       - run: npm test
 
-      # A URL da API vem do disparo manual. Passa por variável de ambiente (não é colada no script).
+      # A URL da API passa por variável de ambiente (não é colada no script)
       - name: Validar a URL da API
-        env:
-          API_URL: ${{ inputs.api_url }}
         run: |
           case "$API_URL" in
-            https://*) ;;
-            *) echo "::error::A URL da API precisa começar com https:// (o site do Pages é HTTPS e o navegador bloqueia chamadas http)."; exit 1 ;;
+            https://*/api) ;;
+            *) echo "::error::A URL da API precisa começar com https:// e terminar em /api (o site do Pages é HTTPS e o navegador bloqueia chamadas http)."; exit 1 ;;
           esac
 
       # O Pages publica em https://USUARIO.github.io/NOME-DO-REPOSITORIO/: o Expo Router precisa
@@ -70,7 +127,7 @@ jobs:
 
       - name: Gerar o site estático
         env:
-          EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+          EXPO_PUBLIC_API_URL: ${{ env.API_URL }}
           EXPO_NO_TELEMETRY: '1'
           CI: '1'
         run: npx expo export --platform web --output-dir dist
@@ -80,6 +137,11 @@ jobs:
         run: |
           cp dist/index.html dist/404.html
           touch dist/.nojekyll
+
+      # Torna o site instalável e utilizável sem conexão: manifesto, service worker e registro nas páginas
+      # (inclusive no 404.html). Precisa vir depois da cópia acima. Ver frontend/scripts/gerar-pwa.mjs
+      - name: Gerar o app instalável (PWA)
+        run: node scripts/gerar-pwa.mjs dist
 
       - uses: actions/upload-pages-artifact@v3
         with:

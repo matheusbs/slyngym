@@ -32,6 +32,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false   # o CI só lê o código: o token não fica no disco
 
       - name: Node.js com cache do npm
         uses: actions/setup-node@v4
@@ -43,6 +45,10 @@ jobs:
       # Instala exatamente o que está no package-lock.json (falha se ele estiver fora de sincronia)
       - name: Instalar dependências
         run: npm ci
+
+      # Dependências de produção com vulnerabilidade alta ou crítica conhecida derrubam o CI
+      - name: Auditoria de dependências
+        run: npm audit --omit=dev --audit-level=high
 
       # Não há passo de migrations/generate: o projeto não usa ORM, e o schema do SQLite é criado
       # pelo próprio backend/src/db.js na primeira conexão.
