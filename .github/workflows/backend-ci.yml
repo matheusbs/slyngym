@@ -31,7 +31,7 @@ jobs:
         working-directory: backend   # monorepo: os comandos rodam na pasta do backend
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false   # o CI só lê o código: o token não fica no disco
 
