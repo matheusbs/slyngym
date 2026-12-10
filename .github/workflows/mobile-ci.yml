@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false   # o CI só lê o código: o token não fica no disco
 
       - name: Node.js com cache do npm
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
