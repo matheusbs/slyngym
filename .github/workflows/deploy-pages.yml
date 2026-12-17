@@ -149,7 +149,7 @@ jobs:
       - name: Gerar o app instalável (PWA)
         run: node scripts/gerar-pwa.mjs dist
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: frontend/dist
 
